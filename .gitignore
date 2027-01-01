@@ -1,0 +1,18 @@
+# Real financial data never goes in this repo.
+private/
+*.pdf
+*.doc
+*.docx
+*.csv
+*.xls
+*.xlsx
+.env*
+
+# Made-up test files are the only exception.
+!tests/fixtures/synthetic/
+!tests/fixtures/synthetic/**
+
+node_modules/
+dist/
+*.local
+.DS_Store
