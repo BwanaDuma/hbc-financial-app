@@ -78,7 +78,7 @@ describe('reviewing a report', () => {
   });
   const review = async () => reviewDraft(draft, await saved(), await store.list('wires'));
   const problems = async () => (await review()).checks.filter((c) => !c.answered).map((c) => c.id);
-  const save = async () => store.commit(changesFor(draft, await review(), await saved(), NOW));
+  const save = async () => store.commit(changesFor(draft, await review(), await saved(), { now: NOW, user: 'someone', drive_file_id: null }));
   const everything = async () => ({ ...(await saved()), documents: await store.list('documents'), rules: await store.list('rules'), audit: await store.list('audit') });
   const answerAll = () => {
     draft.lines.find((l) => !l.category_id)!.category_id = 'admin';

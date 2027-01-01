@@ -4,7 +4,8 @@ import { changesFor, makeDraft, reviewDraft } from '../import/fieldReportReview'
 import { KENYA_CATEGORIES } from '../model/categories';
 import { effectiveRate } from '../model/kenya';
 import { cents, kes, type Cents } from '../model/money';
-import type { Account, Fund, FundEntry, SourceDocument, Wire } from '../model/tables';
+import { STARTING_FUNDS } from '../model/starting';
+import type { Account, FundEntry, SourceDocument, Wire } from '../model/tables';
 import { MemoryStore } from '../store/memory';
 import type { Store } from '../store/store';
 import { DEMO_FEBRUARY } from './fieldReports';
@@ -16,21 +17,6 @@ const usd = (dollars: number): Cents => cents(dollars * 100);
 const accounts: Account[] = [
   { id: 'checking', name: 'Checking', last4: '0000', opening_date: '2030-01-01', opening_balance: usd(10_000) },
   { id: 'cia', name: 'Community Impact Account', last4: '1111', opening_date: '2030-01-01', opening_balance: usd(20_000) },
-];
-
-const fund = (id: string, name: string, purpose: string): Fund => ({
-  id, name, purpose, restricted: id !== 'general', target: null, active: true,
-});
-
-const funds: Fund[] = [
-  fund('general', 'General Operating', 'Regular monthly costs'),
-  fund('student', 'Student Fund', 'High school and college fees, lodging and supplies'),
-  fund('extra', 'Extra Support', 'Covers months when regular giving falls short'),
-  fund('capital', 'Capital Projects', 'Construction'),
-  fund('benevolence', 'Benevolence', 'Help for families outside the program'),
-  fund('travel', 'Group Travel', 'Trip costs, paid by travelers'),
-  fund('prepaid', 'Prepaid Pledges', 'Gifts paid early for later months'),
-  fund('savings', 'General Savings', 'Interest and money the board has set aside'),
 ];
 
 type Row = [date: string, fund: string, account: string, dollars: number, kind: FundEntry['kind'], note: string];
@@ -98,10 +84,10 @@ const wires: Wire[] = [
 export async function demoStore(): Promise<Store> {
   const store = new MemoryStore();
   const now = `${DEMO_MONTH}-01T00:00:00.000Z`;
-  await store.commit({ save: { accounts, funds, categories: KENYA_CATEGORIES, fund_entries: entries, documents, wires } });
+  await store.commit({ save: { accounts, funds: STARTING_FUNDS, categories: KENYA_CATEGORIES, fund_entries: entries, documents, wires } });
   // February is saved already, so March has something to be checked against.
   const draft = makeDraft(DEMO_FEBRUARY, { name: 'February report', sha256: 'demo-february' }, []);
   const nothing = { reports: [], pots: [], lines: [], notes: [] };
-  await store.commit(changesFor(draft, reviewDraft(draft, nothing, wires), nothing, now));
+  await store.commit(changesFor(draft, reviewDraft(draft, nothing, wires), nothing, { now, user: 'demo', drive_file_id: null }));
   return store;
 }

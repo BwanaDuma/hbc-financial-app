@@ -4,6 +4,8 @@ import type { Changes, Store } from './store';
 export class MemoryStore implements Store {
   private readonly tables = new Map<string, Map<string, { id: string }>>();
 
+  async refresh(): Promise<void> {}
+
   async list<T extends TableName>(table: T): Promise<Tables[T][]> {
     // Copies, so a screen can't change stored data by accident.
     return structuredClone([...(this.tables.get(table)?.values() ?? [])]) as Tables[T][];

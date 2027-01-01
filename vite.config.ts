@@ -6,10 +6,11 @@ import { defineConfig, type Plugin } from 'vite';
 // Added to builds only: the dev server needs inline scripts for hot reload.
 const CSP = [
   "default-src 'none'",
-  "script-src 'self'",
-  "style-src 'self'",
+  "script-src 'self' https://accounts.google.com/gsi/client",
+  "style-src 'self' https://accounts.google.com/gsi/style",
   "img-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' https://accounts.google.com/gsi/ https://www.googleapis.com https://sheets.googleapis.com",
+  'frame-src https://accounts.google.com/gsi/',
   "manifest-src 'self'",
   "worker-src 'self'",
   "base-uri 'none'",

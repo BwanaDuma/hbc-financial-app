@@ -149,7 +149,7 @@ describe.skipIf(!text || !MONTHS.every(([name]) => existsSync(sample(name))))('r
       const open = first.checks.filter((c) => !c.answered);
       asked.push(...open.map((c) => `${short} ${c.id}`));
       for (const c of open) draft.answers[c.id] = { choice: 'spent', note: 'Distributed; date not known' };
-      await store.commit(changesFor(draft, reviewDraft(draft, saved, wires), saved, '2027-01-01T00:00:00.000Z'));
+      await store.commit(changesFor(draft, reviewDraft(draft, saved, wires), saved, { now: '2027-01-01T00:00:00.000Z', user: '', drive_file_id: null }));
       if (short === 'Sep') {
         const held = Number(/Total \*\*([\d,]+) KES/.exec(section(4))![1]!.replaceAll(',', ''));
         const now = { reports: await store.list('field_reports'), pots: await store.list('field_pots'), lines: await store.list('field_lines') };

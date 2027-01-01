@@ -1,5 +1,5 @@
-import { DEMO_MONTH } from '../demo/data';
 import { balance } from '../model/balances';
+import { addMonths } from '../model/dates';
 import { formatUsd } from '../model/money';
 import type { DocumentStatus, DocumentType } from '../model/tables';
 import type { AppData } from './App';
@@ -19,9 +19,9 @@ const STATUS: Record<DocumentStatus | 'missing', string> = {
   missing: 'Not uploaded',
 };
 
-export function Home({ data }: { data: AppData }) {
+export function Home({ data, month, onMonth }: { data: AppData; month: string; onMonth: (month: string) => void }) {
   const items = CHECKLIST.map(([type, label]) => {
-    const found = data.documents.find((d) => d.type === type && d.period === DEMO_MONTH);
+    const found = data.documents.find((d) => d.type === type && d.period === month);
     return { type, label, status: found?.status ?? ('missing' as const) };
   });
   const done = items.filter((item) => item.status === 'confirmed').length;
@@ -31,7 +31,11 @@ export function Home({ data }: { data: AppData }) {
   return (
     <>
       <section class="card">
-        <h2>{monthName(DEMO_MONTH)}</h2>
+        <div class="months">
+          <button aria-label="Month before" onClick={() => onMonth(addMonths(month, -1))}>‹</button>
+          <h2>{monthName(month)}</h2>
+          <button aria-label="Month after" onClick={() => onMonth(addMonths(month, 1))}>›</button>
+        </div>
         <p class="muted">{done} of {items.length} documents done</p>
         <ul class="rows">
           {items.map((item) => (
@@ -44,7 +48,13 @@ export function Home({ data }: { data: AppData }) {
           ))}
         </ul>
       </section>
-      <section class="card">
+      {data.entries.length === 0 && (
+        <section class="card">
+          <h2>What we have</h2>
+          <p class="muted">Balances appear here once bank statements can be added. That’s the next part to be built.</p>
+        </section>
+      )}
+      {data.entries.length > 0 && <><section class="card">
         <h2>What we have</h2>
         <p class="big">{formatUsd(total)}</p>
         <ul class="rows">
@@ -63,7 +73,7 @@ export function Home({ data }: { data: AppData }) {
           <li><span>Regular monthly costs</span><span class="num">{formatUsd(general)}</span></li>
         </ul>
         <p><a href="#/funds">See every fund</a></p>
-      </section>
+      </section></>}
     </>
   );
 }

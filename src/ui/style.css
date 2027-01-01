@@ -97,6 +97,11 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .875rem; }
 fieldset { border: 0; margin: 0; padding: 0; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.link { background: none; border: 0; padding: 0; min-height: 0; color: var(--link); text-decoration: underline; font-weight: 400; }
+.account { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; max-width: 44rem; margin: .75rem auto 0; padding-inline: 1rem; font-size: .875rem; color: var(--muted); }
+.months { display: flex; align-items: center; gap: .75rem; }
+.months h2 { margin: 0; flex: 1; text-align: center; }
+.welcome { max-width: 30rem; margin: 10vh auto 0; padding: 1rem; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: .75rem; }
 .saved { background: var(--good-bg); padding: .75rem 1rem; border-radius: .5rem; }
 .drop { display: grid; gap: .75rem; justify-items: start; border: 2px dashed var(--field); cursor: pointer; }

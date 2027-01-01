@@ -5,6 +5,9 @@ import { cents, kes, mulDiv, type Cents, type Kes } from './money';
 /** What the receiving bank takes from each wire. Editable in Settings. */
 export const DEFAULT_BANK_FEE = kes(1740);
 
+/** General Operating pays every wire's fee, whatever the wire was for. The treasurer's decision. */
+const FEE_FUND = 'general';
+
 /** KES per USD, over the full amount that left the bank. For display; sums use exact arithmetic. */
 export const effectiveRate = (usdPaid: Cents, kesSent: Kes): number => (kesSent * 100) / usdPaid;
 
@@ -21,15 +24,6 @@ export interface KenyaWire {
   id: string; date: string; for_month: string;
   usd_paid: Cents; kes_sent: Kes; kes_bank_fee: Kes;
   splits: FundKes[];
-  /** Fund that bears the transfer fee. If left out, see feeFund below. */
-  fee_fund_id?: string;
-}
-
-/** General Operating bears the fee if it shares the wire; otherwise the largest share does. */
-function feeFund(wire: KenyaWire): string {
-  if (wire.fee_fund_id) return wire.fee_fund_id;
-  if (wire.splits.length === 0 || wire.splits.some((s) => s.fund_id === 'general')) return 'general';
-  return wire.splits.reduce((a, b) => (b.kes > a.kes ? b : a)).fund_id;
 }
 
 export interface WireCost {
@@ -54,7 +48,7 @@ export function wireCost(wire: KenyaWire): WireCost {
   const shares = wire.splits.map((s) => ({ ...s, usd: nextPart(s.kes) }));
   const left = kes(wire.kes_sent - wire.kes_bank_fee - kesSoFar);
   const unassigned = { kes: left, usd: nextPart(left) };
-  const fee = { fund_id: feeFund(wire), kes: wire.kes_bank_fee, usd: nextPart(wire.kes_bank_fee) };
+  const fee = { fund_id: FEE_FUND, kes: wire.kes_bank_fee, usd: nextPart(wire.kes_bank_fee) };
   return { shares, fee, unassigned };
 }
 

@@ -5,6 +5,7 @@ import {
 import { POT_IDS, POTS } from '../model/categories';
 import { kes, type Kes } from '../model/money';
 import type { Category, Pot } from '../model/tables';
+import { explain } from '../problem';
 import type { AppData } from './App';
 import { monthName } from './text';
 
@@ -18,7 +19,7 @@ interface Props {
 export function Review({ draft, data, onChange, onSave, onCancel }: Props) {
   const [row, setRow] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState('');
   const review = reviewDraft(draft, { reports: data.reports, pots: data.pots, lines: data.lines }, data.wires);
   const replacing = data.reports.find((r) => r.month === draft.month);
   const same = replacing?.document_id === `doc-${draft.sha256}`;
@@ -131,14 +132,14 @@ export function Review({ draft, data, onChange, onSave, onCancel }: Props) {
             class="primary" disabled={!review.ready || saving}
             onClick={async () => {
               setSaving(true);
-              setFailed(false);
-              try { await onSave(review); } catch (error) { console.error(error); setFailed(true); setSaving(false); }
+              setFailed('');
+              try { await onSave(review); } catch (error) { setFailed(explain(error, 'It wasn’t saved. Try again.')); setSaving(false); }
             }}
           >
             {saving ? 'Saving…' : replacing && !same ? 'Replace saved report' : 'Save report'}
           </button>
           <button disabled={saving} onClick={onCancel}>Discard</button>
-          {failed ? <span role="alert">It wasn’t saved. Try again.</span> : waiting > 0 && <span class="muted">Answer what’s above first.</span>}
+          {failed ? <span role="alert">{failed}</span> : waiting > 0 && <span class="muted">Answer what’s above first.</span>}
         </div>
       </div>
       <Document rows={draft.rows} row={row} />

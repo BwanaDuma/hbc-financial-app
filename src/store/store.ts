@@ -8,6 +8,8 @@ export interface Changes {
 
 /** Where the data lives. In memory for tests and the demo; a Google Sheet from milestone 4. */
 export interface Store {
+  /** Loads the latest, in case it was changed somewhere else. */
+  refresh(): Promise<void>;
   list<T extends TableName>(table: T): Promise<Tables[T][]>;
   /** All or nothing. Saving the same rows twice changes nothing. */
   commit(changes: Changes): Promise<void>;

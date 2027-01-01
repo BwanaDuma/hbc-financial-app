@@ -195,10 +195,11 @@ export function reviewDraft(draft: Draft, saved: SavedReports, wires: Wire[]): R
 }
 
 /** Everything to save, replacing whatever was saved for the same month. */
-export function changesFor(draft: Draft, review: Review, saved: SavedReports & { notes: CheckNote[] }, now: string): Changes {
+export function changesFor(draft: Draft, review: Review, saved: SavedReports & { notes: CheckNote[] }, save: { now: string; user: string; drive_file_id: string | null }): Changes {
   if (!review.ready) throw new Error('This report still has questions to answer');
   const report_id = `field-${draft.month}`;
   const document_id = `doc-${draft.sha256}`;
+  const { now, user, drive_file_id } = save;
   const day = now.slice(0, 10);
   const before = saved.reports.find((r) => r.id === report_id);
 
@@ -238,10 +239,10 @@ export function changesFor(draft: Draft, review: Review, saved: SavedReports & {
     old.filter((o) => o.report_id === report_id && !kept.some((k) => k.id === o.id)).map((o) => o.id);
   return {
     save: {
-      documents: [{ id: document_id, type: 'field_report', period: draft.month, drive_file_id: null, sha256: draft.sha256, status: 'confirmed' }],
+      documents: [{ id: document_id, type: 'field_report', period: draft.month, drive_file_id, sha256: draft.sha256, status: 'confirmed' }],
       field_reports: [{ id: report_id, month: draft.month, document_id, status: 'confirmed' }],
       field_lines: lines, field_pots: pots, check_notes: notes, rules,
-      audit: [{ id: `${now}:${report_id}`, timestamp: now, user: 'treasurer', action: before ? 'replace' : 'add', record: report_id, before: before?.document_id ?? null, after: document_id }],
+      audit: [{ id: `${now}:${report_id}`, timestamp: now, user, action: before ? 'replace' : 'add', record: report_id, before: before?.document_id ?? null, after: document_id }],
     },
     remove: {
       field_lines: gone(saved.lines, lines), field_pots: gone(saved.pots, pots), check_notes: gone(saved.notes, notes),

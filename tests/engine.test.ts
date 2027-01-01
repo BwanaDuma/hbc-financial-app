@@ -45,11 +45,8 @@ describe('wires', () => {
     expect(cost.unassigned.kes).toBe(260);
     expect(sumCents([...cost.shares.map((s) => s.usd), cost.fee.usd, cost.unassigned.usd])).toBe(odd.usd_paid);
   });
-  it('charges the fee to General Operating if it shares the wire, otherwise to the largest share', () => {
-    expect(wireCost(wire()).fee.fund_id).toBe('general');
-    const noGeneral = wire({ splits: [{ fund_id: 'student', kes: kes(23_260) }, { fund_id: 'capital', kes: kes(100_000) }] });
-    expect(wireCost(noGeneral).fee.fund_id).toBe('capital');
-    expect(wireCost({ ...noGeneral, fee_fund_id: 'savings' }).fee.fund_id).toBe('savings');
+  it('charges every fee to General Operating, even for a building wire', () => {
+    expect(wireCost(wire({ splits: [{ fund_id: 'capital', kes: kes(123_260) }] })).fee.fund_id).toBe('general');
   });
 });
 
