@@ -70,7 +70,7 @@ export class FakeGoogle {
     const sheet = /^\/v4\/spreadsheets\/(\w+)(.*)$/.exec(path);
     if (!sheet) throw new Error(`unknown address ${path}`);
     const tabs = this.sheets.get(sheet[1]!)!;
-    if (sheet[2] === '') return JSON.stringify({ sheets: tabs.map(({ sheetId, title }) => ({ properties: { sheetId, title } })) });
+    if (sheet[2] === '') return JSON.stringify({ sheets: tabs.map(({ sheetId, title, columnCount }) => ({ properties: { sheetId, title, gridProperties: { columnCount } } })) });
     if (sheet[2] === '/values:batchGet') {
       return JSON.stringify({ valueRanges: url.searchParams.getAll('ranges').map((range) => {
         const found = tabs.find((t) => `'${t.title}'` === range);
@@ -108,6 +108,7 @@ export class FakeGoogle {
     } else if (kind === 'updateSheetProperties') {
       const tab = at(r.properties.sheetId);
       tab.rowCount = r.properties.gridProperties.rowCount;
+      tab.columnCount = r.properties.gridProperties.columnCount;
       tab.cells.length = Math.min(tab.cells.length, tab.rowCount);
     } else if (kind === 'repeatCell') at(r.range.sheetId);
     else if (kind === 'updateCells') {

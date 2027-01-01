@@ -22,6 +22,19 @@ export const KENYA_CATEGORIES: Category[] = [
   ...list('Admin', { admin: 'Administration and Compliance', transfer_fees: 'Transfer Fees' }),
 ];
 
+/** Spending from the US accounts that isn't a wire. */
+export const US_GROUP = 'United States';
+/** A check cashed and carried to Kenya. Recorded as its own kind of transfer. */
+export const CASH_TO_KENYA = 'cash_to_kenya';
+export const US_CATEGORIES: Category[] = list(US_GROUP, {
+  fundraising: 'Fundraising and Consulting',
+  software: 'Software and Services',
+  bank_fees: 'Bank and Processing Fees',
+  travel: 'Group Travel',
+  us_other: 'Other',
+  [CASH_TO_KENYA]: 'Cash carried to Kenya',
+});
+
 export const POTS: Record<Pot, { name: string; fund_id: string; category: string | null }> = {
   monthly: { name: 'Regular monthly', fund_id: 'general', category: null },
   high_school: { name: 'High school', fund_id: 'student', category: 'high_school' },
@@ -49,11 +62,20 @@ const KEYWORDS: [RegExp, string][] = [
 export const simplify = (text: string): string =>
   text.toLowerCase().replace(/['’`]/g, '').replace(/[^\p{L}]+/gu, ' ').trim();
 
+/** A guess for a payment from a US account: his remembered choice, or an obvious word. Null means ask. */
+export function sortPayment(description: string, rules: Rule[]): { category_id: string | null; fund_id: string | null } {
+  const words = simplify(description);
+  const remembered = rules.find((r) => r.source === 'bank' && r.pattern === words);
+  if (remembered) return { category_id: remembered.category_id, fund_id: remembered.fund_id };
+  if (/\bfees?\b|service charge/.test(words)) return { category_id: 'bank_fees', fund_id: 'general' };
+  return { category_id: null, fund_id: null };
+}
+
 /** His own remembered rules first, then keywords, then the usual category for that pot. Null means ask. */
 export function categorize(description: string, pot: Pot | null, rules: Rule[] = []): string | null {
   const words = simplify(description);
   const remembered = rules
-    .filter((r) => r.category_id && ` ${words} `.includes(` ${r.pattern} `))
+    .filter((r) => r.source !== 'bank' && r.category_id && ` ${words} `.includes(` ${r.pattern} `))
     .sort((a, b) => b.pattern.length - a.pattern.length)[0];
   if (remembered) return remembered.category_id;
   // Outside the monthly pot, names of people and schools could match a keyword by accident.

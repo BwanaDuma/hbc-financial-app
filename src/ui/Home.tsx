@@ -1,8 +1,9 @@
 import { balance } from '../model/balances';
-import { addMonths } from '../model/dates';
-import { formatUsd } from '../model/money';
+import { addMonths, showDate } from '../model/dates';
+import { cents, formatUsd } from '../model/money';
 import type { DocumentStatus, DocumentType } from '../model/tables';
-import type { AppData } from './App';
+import { bankBalance, kenyaCosts } from '../model/derive';
+import { bankTotals, toMatch, type AppData } from './data';
 import { monthName } from './text';
 
 const CHECKLIST: [DocumentType, string][] = [
@@ -25,8 +26,11 @@ export function Home({ data, month, onMonth }: { data: AppData; month: string; o
     return { type, label, status: found?.status ?? ('missing' as const) };
   });
   const done = items.filter((item) => item.status === 'confirmed').length;
-  const total = balance(data.entries);
-  const general = balance(data.entries, { fund: 'general' });
+  const { total, started, unsorted } = bankTotals(data);
+  const entries = data.fund_entries;
+  const kenya = kenyaCosts(data);
+  const matching = toMatch(data);
+  const carried = data.wires.filter((w) => w.method === 'hand_carried').sort((a, b) => b.date.localeCompare(a.date));
 
   return (
     <>
@@ -41,39 +45,81 @@ export function Home({ data, month, onMonth }: { data: AppData; month: string; o
           {items.map((item) => (
             <li key={item.type}>
               <span>{item.label}</span>
-              {item.type === 'field_report' && item.status === 'missing'
+              {item.type !== 'keela' && item.status === 'missing'
                 ? <a href="#/upload">Upload</a>
                 : <span class={`status ${item.status}`}>{STATUS[item.status]}</span>}
             </li>
           ))}
         </ul>
       </section>
-      {data.entries.length === 0 && (
+      {matching.length > 0 && (
         <section class="card">
-          <h2>What we have</h2>
-          <p class="muted">Balances appear here once bank statements can be added. That’s the next part to be built.</p>
+          <h2>Wires still to match</h2>
+          <ul class="checks">{matching.map((text) => <li key={text}><p>{text}</p></li>)}</ul>
         </section>
       )}
-      {data.entries.length > 0 && <><section class="card">
-        <h2>What we have</h2>
-        <p class="big">{formatUsd(total)}</p>
-        <ul class="rows">
-          {data.accounts.map((account) => (
-            <li key={account.id}>
-              <span>{account.name}</span>
-              <span class="num">{formatUsd(balance(data.entries, { account: account.id }))}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
       <section class="card">
-        <h2>What it’s for</h2>
-        <ul class="rows">
-          <li><span>Set aside for a purpose</span><span class="num">{formatUsd(balance(data.entries.filter((e) => e.fund_id !== 'general')))}</span></li>
-          <li><span>Regular monthly costs</span><span class="num">{formatUsd(general)}</span></li>
-        </ul>
-        <p><a href="#/funds">See every fund</a></p>
-      </section></>}
+        <h2>What we have</h2>
+        {!data.statements.length && <p class="muted">Balances appear here once you add bank statements.</p>}
+        {data.statements.length > 0 && <>
+          <p class="big">{formatUsd(total)}</p>
+          <ul class="rows">
+            {data.accounts.map((account) => {
+              const last = data.statements.filter((s) => s.account === account.id).map((s) => s.to).sort().at(-1);
+              return (
+                <li key={account.id}>
+                  <span>{account.name}{last && <span class="muted">As of {showDate(last)}</span>}</span>
+                  <span class="num">{formatUsd(bankBalance(data, account.id) ?? cents(0))}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </>}
+      </section>
+      {started && (
+        <section class="card">
+          <h2>What it’s for</h2>
+          <ul class="rows">
+            <li><span>Set aside for a purpose</span><span class="num">{formatUsd(balance(entries.filter((e) => e.fund_id !== 'general')))}</span></li>
+            <li><span>Regular monthly costs</span><span class="num">{formatUsd(balance(entries, { fund: 'general' }))}</span></li>
+            {unsorted !== 0 && <li><span>Not sorted yet</span><span class="num">{formatUsd(unsorted)}</span></li>}
+          </ul>
+          <p><a href="#/funds">See every fund</a></p>
+        </section>
+      )}
+      {kenya && (
+        <section class="card">
+          <h2>Money in Kenya</h2>
+          <p class="muted">Since the start of {monthName(kenya.from)}</p>
+          <div class="scroll">
+            <table>
+              <thead><tr><th scope="col"><span class="hidden">What</span></th><th scope="col">Shillings</th><th scope="col">Dollars</th></tr></thead>
+              <tbody>
+                {([['Held at the start', 'start', 1], ['Wired', 'wired', 1], ['Receiving bank’s fees', 'fees', -1], ['Spent', 'spent', -1], ['Held now', 'end', 1]] as const).map(([label, key, sign]) => (
+                  <tr key={key}>
+                    <th scope="row">{label}</th>
+                    <td>{(sign * kenya.bridge.kes[key]).toLocaleString('en-US')}</td>
+                    <td>{formatUsd(cents(sign * kenya.bridge.usd[key]))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      {carried.length > 0 && (
+        <section class="card">
+          <h2>Cash carried to Kenya</h2>
+          <ul class="rows">
+            {carried.map((w) => (
+              <li key={w.id}>
+                <span>{data.bank_txns.find((t) => w.id === `cash:${t.id}`)?.note}<span class="muted">{showDate(w.date)}</span></span>
+                <span class="num">{formatUsd(w.usd_paid)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

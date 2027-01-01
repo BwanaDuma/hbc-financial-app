@@ -1,24 +1,51 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { changesFor, makeDraft, type Draft } from '../import/fieldReportReview';
-import type {
-  Account, Category, CheckNote, FieldLine, FieldPot, FieldReport, Fund, FundEntry, Rule, SourceDocument, Wire,
-} from '../model/tables';
+import { changesForBank, ACCOUNT_NAMES, makeBankDraft, type BankDraft } from '../import/bankReview';
+import { changesFor, makeDraft, reviewDraft, type Draft } from '../import/fieldReportReview';
+import { isStatement, readStatement } from '../import/statementText';
+import { changesForXe, makeXeDraft, type XeDraft } from '../import/xeReview';
+import { isXe, readXe } from '../import/xeText';
+import { monthOf } from '../model/dates';
+import { withDerived } from '../model/derive';
 import { StaleData } from '../google/sheetStore';
 import type { OpenedFile } from '../import/openFile';
-import { explain } from '../problem';
+import { explain, Problem } from '../problem';
 import type { Session } from '../session';
-import type { Store } from '../store/store';
+import type { Changes } from '../store/store';
+import { BankReview } from './BankReview';
+import { load, savedReports, type AppData } from './data';
 import { Funds } from './Funds';
 import { Home } from './Home';
 import { Review } from './Review';
 import { monthName } from './text';
 import { Upload } from './Upload';
+import { XeReview } from './XeReview';
 
-export interface AppData {
-  accounts: Account[]; funds: Fund[]; entries: FundEntry[]; documents: SourceDocument[]; categories: Category[]; rules: Rule[];
-  wires: Wire[]; reports: FieldReport[]; pots: FieldPot[]; lines: FieldLine[]; notes: CheckNote[];
+type AnyDraft = Draft | BankDraft | XeDraft;
+
+/** Works out what kind of document it is. Anything that isn't a statement or XE is taken to be a field report. */
+function startDraft(file: OpenedFile, data: AppData): AnyDraft {
+  const incomplete = (what: string) => new Problem(`This looks like ${what}, but the app can’t find everything it needs in it. Nothing was saved.`);
+  if (isXe(file.text)) {
+    const read = readXe(file.text);
+    if (!read) throw incomplete('an XE confirmation');
+    return makeXeDraft(read, file, data);
+  }
+  if (isStatement(file.text)) {
+    const read = readStatement(file.text);
+    if (!read) throw incomplete('a bank statement');
+    return makeBankDraft(read, file, data.rules, data.bank_txns);
+  }
+  return makeDraft(file.text, file, data.rules);
 }
+
+/** The month it's filed under in Drive, and what to call it once it's saved. */
+const describe = (draft: AnyDraft): { month: string; name: string } => {
+  if (draft.kind === 'field') return { month: draft.month, name: `${monthName(draft.month)} report` };
+  if (draft.kind === 'xe') return { month: monthOf(draft.read.date), name: `XE confirmation ${draft.read.reference}` };
+  const month = monthOf(draft.statement.to);
+  return { month, name: `${monthName(month)} ${ACCOUNT_NAMES[draft.statement.account]} statement` };
+};
 
 const SCREENS = {
   home: 'Home',
@@ -35,20 +62,11 @@ const currentScreen = (): Screen => {
   return Object.hasOwn(SCREENS, name) ? (name as Screen) : 'home';
 };
 
-async function load(store: Store): Promise<AppData> {
-  await store.refresh();
-  const [accounts, funds, entries, documents, categories, rules, wires, reports, pots, lines, notes] = await Promise.all([
-    store.list('accounts'), store.list('funds'), store.list('fund_entries'), store.list('documents'), store.list('categories'), store.list('rules'),
-    store.list('wires'), store.list('field_reports'), store.list('field_pots'), store.list('field_lines'), store.list('check_notes'),
-  ]);
-  return { accounts, funds, entries, documents, categories, rules, wires, reports, pots, lines, notes };
-}
-
 export function App({ session, onLeave }: { session: Session; onLeave: (() => void) | null }) {
   const { store, google } = session;
   const [screen, setScreen] = useState(currentScreen);
   const [data, setData] = useState<AppData | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<AnyDraft | null>(null);
   const [original, setOriginal] = useState<OpenedFile | null>(null);
   const [saved, setSaved] = useState('');
   const [problem, setProblem] = useState('');
@@ -74,37 +92,46 @@ export function App({ session, onLeave }: { session: Session; onLeave: (() => vo
   };
   useEffect(reload, [store]);
 
-  const show = (next: Draft | null) => {
+  const show = (next: AnyDraft | null) => {
     setDraft(next);
     scrollTo(0, 0);
   };
-  const upload = (data: AppData) =>
-    draft ? (
-      <Review
-        draft={draft} data={data} onChange={setDraft}
-        onCancel={() => confirm('Discard this report? Your changes to it will be lost.') && show(null)}
-        onSave={async (review) => {
-          // The document goes first. If saving then fails, trying again finds it rather than adding a second copy.
-          const drive_file_id = google && original ? await google.drive.keep(original.original, original.name, draft.month, draft.sha256) : null;
-          try {
-            await store.commit(changesFor(draft, review, data, { now: new Date().toISOString(), user: google?.email ?? 'demo', drive_file_id }));
-          } catch (error) {
-            if (error instanceof StaleData) setData(await load(store));
-            throw error;
-          }
-          setData(await load(store));
-          setSaved(`The ${monthName(draft.month)} report is saved${google ? ' in your Google Drive' : ''}.`);
-          setMonth(draft.month);
-          show(null);
-        }}
-      />
-    ) : (
-      <Upload demo={!google} readWord={google ? (file, name) => google.drive.wordToText(file, name) : undefined} onOpen={(file) => {
-        setSaved('');
-        setOriginal(file);
-        show(makeDraft(file.text, file, data.rules));
-      }} />
-    );
+  const cancel = () => { if (confirm('Discard this document? Your changes to it will be lost.')) show(null); };
+  const save = async (draft: AnyDraft, data: AppData) => {
+    const { month, name } = describe(draft);
+    // The document goes first. If saving then fails, trying again finds it rather than adding a second copy.
+    const drive_file_id = google && original ? await google.drive.keep(original.original, original.name, month, draft.sha256) : null;
+    const info = { now: new Date().toISOString(), user: google?.email ?? 'demo', drive_file_id };
+    const changes: Changes = draft.kind === 'bank' ? changesForBank(draft, data, info)
+      : draft.kind === 'xe' ? changesForXe(draft, data, info)
+        : changesFor(draft, reviewDraft(draft, savedReports(data), data.wires), { ...savedReports(data), notes: data.check_notes }, info);
+    try {
+      await store.commit(withDerived(changes, data));
+    } catch (error) {
+      if (error instanceof StaleData) setData(await load(store));
+      throw error;
+    }
+    setData(await load(store));
+    setSaved(`The ${name} is saved${google ? ' in your Google Drive' : ''}.`);
+    setMonth(month);
+    show(null);
+  };
+  const upload = (data: AppData) => {
+    if (!draft) {
+      return (
+        <Upload demo={!google} readWord={google ? (file, name) => google.drive.wordToText(file, name) : undefined} onOpen={(file) => {
+          const next = startDraft(file, data);
+          setSaved('');
+          setOriginal(file);
+          show(next);
+        }} />
+      );
+    }
+    const shared = { data, onCancel: cancel, onSave: () => save(draft, data) };
+    if (draft.kind === 'bank') return <BankReview {...shared} draft={draft} onChange={setDraft} />;
+    if (draft.kind === 'xe') return <XeReview {...shared} draft={draft} onChange={setDraft} />;
+    return <Review {...shared} draft={draft} onChange={setDraft} />;
+  };
 
   return (
     <>
@@ -120,7 +147,7 @@ export function App({ session, onLeave }: { session: Session; onLeave: (() => vo
       </header>
       {google
         ? <p class="account"><span>{google.email}</span><a href={google.sheet_url} target="_blank" rel="noopener noreferrer">Open the data in Google Sheets</a>
-          <button class="link" onClick={() => (!draft || confirm('Sign out? The report you’re reviewing isn’t saved.')) && onLeave?.()}>Sign out</button></p>
+          <button class="link" onClick={() => (!draft || confirm('Sign out? The document you’re reviewing isn’t saved.')) && onLeave?.()}>Sign out</button></p>
         : <p class="demo"><strong>Demo.</strong> It starts with made-up numbers. Anything you add stays on this device and is gone when you reload or close the page.
           {onLeave && <> <button class="link" onClick={onLeave}>Leave the demo</button></>}</p>}
       <main class={draft && screen === 'upload' ? 'wide' : ''}>

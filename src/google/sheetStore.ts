@@ -11,14 +11,14 @@ export class StaleData extends Problem {}
 
 type Everything = { [T in TableName]: Tables[T][] };
 interface Snapshot { revision: number; tables: Everything }
-interface Tab { sheetId: number; title: string }
+interface Tab { sheetId: number; title: string; columns: number }
 
 const META = 'about_this_file';
 const ABOUT = 'This file belongs to the Ngoliba Finance app. You can read and copy it freely. Changing it by hand can confuse the app.';
 
 export class SheetStore implements Store {
   private snapshot: Snapshot | null = null;
-  private constructor(private readonly api: Api, readonly id: string, private tabs: Map<string, number>) {}
+  private constructor(private readonly api: Api, readonly id: string, private tabs: Map<string, Tab>) {}
 
   /** Opens the app's sheet, creating it the first time. `starting` fills a new one. */
   static async open(api: Api, drive: Drive, starting: Changes): Promise<SheetStore> {
@@ -34,6 +34,12 @@ export class SheetStore implements Store {
     await store.refresh();
     // Revision 0 has never been saved to: new, or interrupted while being set up.
     if (store.snapshot!.revision === 0) await store.commit(starting);
+    else {
+      // Categories added to the app since this file was made.
+      const have = new Set((await store.list('categories')).map((c) => c.id));
+      const categories = (starting.save?.categories ?? []).filter((c) => !have.has(c.id));
+      if (categories.length) await store.commit({ save: { categories } });
+    }
     return store;
   }
 
@@ -47,9 +53,10 @@ export class SheetStore implements Store {
   }
 
   private async readTabs(): Promise<Tab[]> {
-    const response = await this.api(`${SHEETS}/${this.id}?fields=sheets.properties(sheetId,title)`);
-    const tabs = ((await response.json()) as { sheets: { properties: Tab }[] }).sheets.map((s) => s.properties);
-    this.tabs = new Map(tabs.map((t) => [t.title, t.sheetId]));
+    const response = await this.api(`${SHEETS}/${this.id}?fields=sheets.properties(sheetId,title,gridProperties.columnCount)`);
+    const tabs = ((await response.json()) as { sheets: { properties: { sheetId: number; title: string; gridProperties: { columnCount: number } } }[] })
+      .sheets.map(({ properties: p }): Tab => ({ sheetId: p.sheetId, title: p.title, columns: p.gridProperties.columnCount }));
+    this.tabs = new Map(tabs.map((t) => [t.title, t]));
     return tabs;
   }
 
@@ -117,13 +124,17 @@ export class SheetStore implements Store {
       for (const row of save) rows.set(row.id, structuredClone(row));
       (now.tables as Record<TableName, unknown[]>)[table] = [...rows.values()];
 
-      const sheetId = this.tabs.get(table)!;
+      const { sheetId, columns: wide } = this.tabs.get(table)!;
       const columns = columnsOf(table);
       const cells = [columns.map(([name]) => name), ...[...rows.values()].map((row) => columns.map(([name, type]) => toCell((row as Record<string, unknown>)[name], type)))];
       // Covers rows that are gone too, which clears them. Always one spare row: Sheets won't freeze every row.
       const height = Math.max(cells.length, before + 1) + 1;
       requests.push(
-        { updateSheetProperties: { properties: { sheetId, gridProperties: { rowCount: Math.max(height, 1000) } }, fields: 'gridProperties.rowCount' } },
+        // Newer versions of the app can have more columns than the tab was made with.
+        { updateSheetProperties: {
+          properties: { sheetId, gridProperties: { rowCount: Math.max(height, 1000), columnCount: Math.max(wide, columns.length) } },
+          fields: 'gridProperties(rowCount,columnCount)',
+        } },
         ...columns.flatMap(([, type], i) => {
           const format = numberFormat(type);
           return format ? [{ repeatCell: {
@@ -135,7 +146,7 @@ export class SheetStore implements Store {
       );
     }
     const revision = now.revision + 1;
-    requests.push(write(this.tabs.get(META)!, [['revision', revision]], 1, 2));
+    requests.push(write(this.tabs.get(META)!.sheetId, [['revision', revision]], 1, 2));
     await this.batch(requests);
     this.snapshot = { revision, tables: now.tables };
   }

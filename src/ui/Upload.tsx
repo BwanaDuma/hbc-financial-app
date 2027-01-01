@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { DEMO_APRIL_STATEMENT, DEMO_APRIL_WIRE } from '../demo/bank';
 import { DEMO_MARCH } from '../demo/fieldReports';
 import { explain } from '../problem';
 import { openFile, openText, type OpenedFile, type ReadWord } from '../import/openFile';
@@ -22,7 +23,7 @@ export function Upload({ onOpen, readWord, demo }: { onOpen: (file: OpenedFile) 
 
   return (
     <>
-      <p>The app reads field reports from Kenya so far. Statements, XE and Keela come later.</p>
+      <p>Add a field report from Kenya, a bank statement or an XE confirmation. The app works out which it is, and you can add them in any order. Keela comes later.</p>
       {problem && <p class="notice" role="alert">{problem}</p>}
       <label
         class={over ? 'card drop over' : 'card drop'}
@@ -46,14 +47,23 @@ export function Upload({ onOpen, readWord, demo }: { onOpen: (file: OpenedFile) 
         />
       </label>
       <section class="card">
-        <h2><label for="paste">Or paste the report’s text</label></h2>
+        <h2><label for="paste">Or paste a field report’s text</label></h2>
         <p class="muted">From a Word file: select everything, copy, then paste here.</p>
         <textarea id="paste" rows={8} value={pasted} onInput={(e) => setPasted(e.currentTarget.value)} />
         <div class="actions">
           <button class="primary" disabled={busy || !pasted.trim()} onClick={() => void open(() => openText(pasted))}>Read it</button>
-          {demo && <button disabled={busy} onClick={() => void open(() => openText(DEMO_MARCH, 'Made-up March report'))}>Try a made-up report</button>}
         </div>
       </section>
+      {demo && (
+        <section class="card">
+          <h2>Or try a made-up one</h2>
+          <div class="actions">
+            <button disabled={busy} onClick={() => void open(() => openText(DEMO_MARCH, 'Made-up March report'))}>Field report</button>
+            <button disabled={busy} onClick={() => void open(() => openText(DEMO_APRIL_STATEMENT, 'Made-up April statement'))}>Bank statement</button>
+            <button disabled={busy} onClick={() => void open(() => openText(DEMO_APRIL_WIRE, 'Made-up XE confirmation'))}>XE confirmation</button>
+          </div>
+        </section>
+      )}
       <p class="muted">{demo ? 'Files are read on this device. Nothing is sent anywhere.'
         : 'Files go only to your own Google Drive. Google reads Word files there, and the copy it makes is deleted straight after.'}</p>
     </>

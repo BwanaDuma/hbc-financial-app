@@ -5,6 +5,7 @@ import { kes, sumKes, type Kes } from '../model/money';
 import { carriedForward, type SavedReports } from '../model/pots';
 import type { CheckNote, FieldLine, FieldPot, Pot, Rule, Wire } from '../model/tables';
 import type { Changes } from '../store/store';
+import { makeChecks, notesFor, type Answers, type Check, type SaveInfo } from './checks';
 import { readFieldReport, type PrintedTotal, type ReadLine } from './fieldReportText';
 
 export interface DraftLine extends ReadLine {
@@ -21,17 +22,15 @@ export interface DraftPot {
   listed: boolean;
   closing: Kes[];
 }
-export type Choice = 'held' | 'spent' | 'correction';
-export interface Answer { choice?: Choice; note: string; category_id?: string }
-
 export interface Draft {
+  kind: 'field';
   sha256: string; file_name: string; rows: string[];
   month: string; other_months: string[];
   lines: DraftLine[]; totals: PrintedTotal[];
   pots: Record<Pot, DraftPot>;
   repeated_opening: { group: number; kes: Kes } | null;
   unread: string[];
-  answers: Record<string, Answer>;
+  answers: Answers;
 }
 
 export function makeDraft(text: string, file: { name: string; sha256: string }, rules: Rule[]): Draft {
@@ -49,7 +48,7 @@ export function makeDraft(text: string, file: { name: string; sha256: string }, 
     }),
   ) as Record<Pot, DraftPot>;
   return {
-    sha256: file.sha256, file_name: file.name, rows: read.rows, month: read.month ?? '', other_months: read.other_months,
+    kind: 'field', sha256: file.sha256, file_name: file.name, rows: read.rows, month: read.month ?? '', other_months: read.other_months,
     lines: read.lines.map((line) => ({
       ...line, category_id: line.category_id ?? categorize(line.description, line.pot, rules), source: 'report', remember: false,
     })),
@@ -57,17 +56,6 @@ export function makeDraft(text: string, file: { name: string; sha256: string }, 
   };
 }
 
-export interface Check {
-  id: string;
-  /** problem: must be fixed or answered before saving. note: worth knowing. ok: ties out. */
-  status: 'ok' | 'note' | 'problem';
-  message: string;
-  /** Explaining it in words is enough to accept it. False means it has to be fixed. */
-  can_explain: boolean;
-  /** The opening balance differs from ours: what happened to the difference (ours - the report's)? */
-  question?: { pot: Pot; difference: Kes };
-  answered: boolean;
-}
 export interface PotResult { pot: Pot; start: Kes; received: Kes; spent: Kes; end: Kes }
 export interface Review { checks: Check[]; pots: PotResult[]; ready: boolean }
 
@@ -84,14 +72,7 @@ const correctionFor = (draft: Draft, check: Check): Kes =>
   check.question && check.answered && draft.answers[check.id]?.choice === 'correction' ? kes(-check.question.difference) : kes(0);
 
 export function reviewDraft(draft: Draft, saved: SavedReports, wires: Wire[]): Review {
-  const checks: Check[] = [];
-  const add = (id: string, status: Check['status'], message: string, extra: Partial<Check> = {}) => {
-    const can_explain = extra.can_explain ?? true;
-    const answer = draft.answers[id];
-    const answered = status !== 'problem' || (!extra.question && can_explain && !!answer?.note.trim());
-    checks.push({ id, status, message, can_explain, answered, ...extra });
-    return checks.at(-1)!;
-  };
+  const { checks, add } = makeChecks(draft.answers);
   const fix = { can_explain: false };
   const has = (pot: Pot) => draft.lines.some((l) => l.pot === pot) || draft.pots[pot].opening !== 0 || draft.pots[pot].received !== 0;
 
@@ -195,7 +176,7 @@ export function reviewDraft(draft: Draft, saved: SavedReports, wires: Wire[]): R
 }
 
 /** Everything to save, replacing whatever was saved for the same month. */
-export function changesFor(draft: Draft, review: Review, saved: SavedReports & { notes: CheckNote[] }, save: { now: string; user: string; drive_file_id: string | null }): Changes {
+export function changesFor(draft: Draft, review: Review, saved: SavedReports & { notes: CheckNote[] }, save: SaveInfo): Changes {
   if (!review.ready) throw new Error('This report still has questions to answer');
   const report_id = `field-${draft.month}`;
   const document_id = `doc-${draft.sha256}`;
@@ -222,14 +203,7 @@ export function changesFor(draft: Draft, review: Review, saved: SavedReports & {
     const note = correction ? `Corrected ${day}: ${draft.answers[check!.id]!.note.trim()}` : '';
     return [{ id: `${report_id}:${pot}`, report_id, pot, opening, received, correction, note }];
   });
-  const choices: Record<Choice, string> = { held: 'Still held', spent: 'Spent, not reported', correction: 'Mistake in an earlier report' };
-  const notes = review.checks.filter((c) => c.status === 'problem').map((c): CheckNote => {
-    const answer = draft.answers[c.id]!;
-    return {
-      id: `${report_id}:${c.id}`, report_id, check: c.id, message: c.message, date: day,
-      explanation: [answer.choice && c.question ? choices[answer.choice] : '', answer.note.trim()].filter(Boolean).join(': '),
-    };
-  });
+  const notes = notesFor(report_id, review.checks, draft.answers, now);
   const rules = draft.lines.filter((l) => l.remember && l.category_id && simplify(l.description)).map((l): Rule => {
     const pattern = simplify(l.description);
     return { id: `rule:${pattern}`, pattern, category_id: l.category_id, fund_id: null, source: 'treasurer' };

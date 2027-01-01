@@ -1,15 +1,18 @@
 import { balance } from '../model/balances';
 import { formatUsd, type Cents } from '../model/money';
-import type { AppData } from './App';
+import { bankTotals, type AppData } from './data';
 
 const Amount = ({ value }: { value: Cents }) => (
   <span class={value < 0 ? 'num negative' : 'num'}>{formatUsd(value)}</span>
 );
 
-export function Funds({ data: { accounts, funds, entries } }: { data: AppData }) {
+export function Funds({ data }: { data: AppData }) {
+  const { accounts, funds, fund_entries: entries } = data;
+  const { started, unsorted } = bankTotals(data);
   return (
     <>
       <p>Each fund is money set aside for a purpose. Together they add up to what’s in the bank. Tap a fund for its history.</p>
+      {!started && <p class="notice">Starting balances aren’t in yet, so for now these show only what has gone in and out since your first bank statement. They are not what each fund holds.</p>}
       {funds.map((fund) => {
         const history = entries
           .filter((entry) => entry.fund_id === fund.id)
@@ -21,7 +24,7 @@ export function Funds({ data: { accounts, funds, entries } }: { data: AppData })
               <span><strong>{fund.name}</strong><span class="muted">{fund.purpose}</span></span>
               <Amount value={total} />
             </summary>
-            {total < 0 && <p class="notice">This fund has spent more than it received.</p>}
+            {started && total < 0 && <p class="notice">This fund has spent more than it received.</p>}
             <h3>Where it is</h3>
             <ul class="rows">
               {accounts.map((account) => (
@@ -40,7 +43,8 @@ export function Funds({ data: { accounts, funds, entries } }: { data: AppData })
           </details>
         );
       })}
-      <p class="total"><span>All funds</span><Amount value={balance(entries)} /></p>
+      {started && unsorted !== 0 && <p class="total"><span>In the bank, but not sorted into funds yet</span><Amount value={unsorted} /></p>}
+      <p class="total"><span>{started ? 'All funds' : 'Change so far'}</span><Amount value={balance(entries)} /></p>
     </>
   );
 }

@@ -16,9 +16,19 @@ export interface SourceDocument {
 }
 
 export interface BankTxn {
-  id: string; account: string; date: string; description: string; amount: Cents; type: string;
-  document_id: string; matched_to: string | null;
+  id: string; account: string; date: string; description: string;
+  /** Signed: money in is positive, money out is negative. */
+  amount: Cents;
+  type: 'deposit' | 'interest' | 'wire' | 'check' | 'payment';
+  document_id: string;
+  /** The wire this payment belongs to. Worked out by the app. */
+  matched_to: string | null;
+  category_id: string | null;
+  /** Null while it isn't known, as for gifts until they are matched with Keela. */
+  fund_id: string | null;
+  note: string;
 }
+export interface Statement { id: string; account: string; from: string; to: string; opening: Cents; ending: Cents; document_id: string }
 export interface Donation {
   id: string; external_key: string; date: string; contact_id: string; gross_amount: Cents; campaign: string;
   method: string; fund_id: string; batch_id: string | null;
@@ -65,7 +75,7 @@ export interface AuditEntry {
 }
 
 export interface Tables {
-  accounts: Account; funds: Fund; categories: Category; documents: SourceDocument; bank_txns: BankTxn;
+  accounts: Account; funds: Fund; categories: Category; documents: SourceDocument; bank_txns: BankTxn; statements: Statement;
   donations: Donation; wires: Wire; wire_splits: WireSplit; field_reports: FieldReport; field_lines: FieldLine;
   field_pots: FieldPot; check_notes: CheckNote;
   fund_entries: FundEntry; pledges: Pledge; rules: Rule; periods: Period; audit: AuditEntry;

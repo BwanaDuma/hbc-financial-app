@@ -48,6 +48,25 @@ describe('the data file', () => {
     expect([...google.sheets.values()][0]!.map((s) => s.title)).toEqual(['about_this_file', ...TABLES]);
   });
 
+  it('upgrades a file made before bank statements were added', async () => {
+    const store = await open();
+    await store.commit({ save: { fund_entries: [entry('kept')], accounts: [] } });
+    const sheet = [...google.sheets.values()][0]!;
+    sheet.splice(sheet.findIndex((t) => t.title === 'statements'), 1);
+    const txns = sheet.find((t) => t.title === 'bank_txns')!;
+    txns.cells = [txns.cells[0]!.slice(0, 8)];
+    txns.columnCount = 8;
+    const categories = sheet.find((t) => t.title === 'categories')!;
+    categories.cells = categories.cells.filter((row) => row[0] !== 'travel');
+
+    const again = await open();
+    expect((await again.list('categories')).map((c) => c.id)).toContain('travel');
+    expect(await again.list('fund_entries')).toEqual([entry('kept')]);
+    const txn = (await (await demoStore()).list('bank_txns'))[0]!;
+    await again.commit({ save: { bank_txns: [txn] } });
+    expect(await (await open()).list('bank_txns')).toEqual([txn]);
+  });
+
   it('gives back exactly what was saved, in every table', async () => {
     const demo = await demoStore();
     const store = await open();

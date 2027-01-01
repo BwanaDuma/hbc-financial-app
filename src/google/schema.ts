@@ -10,7 +10,8 @@ export const SCHEMA: { [T in TableName]: Record<keyof Tables[T], Type> } = {
   funds: { id: 'text', name: 'text', purpose: 'text', restricted: 'yes/no', target: 'usd?', active: 'yes/no' },
   categories: { id: 'text', name: 'text', group: 'text', active: 'yes/no' },
   documents: { id: 'text', type: 'text', period: 'text', drive_file_id: 'text?', sha256: 'text', status: 'text' },
-  bank_txns: { id: 'text', account: 'text', date: 'date', description: 'text', amount: 'usd', type: 'text', document_id: 'text', matched_to: 'text?' },
+  bank_txns: { id: 'text', account: 'text', date: 'date', description: 'text', amount: 'usd', type: 'text', document_id: 'text', matched_to: 'text?', category_id: 'text?', fund_id: 'text?', note: 'text' },
+  statements: { id: 'text', account: 'text', from: 'date', to: 'date', opening: 'usd', ending: 'usd', document_id: 'text' },
   donations: { id: 'text', external_key: 'text', date: 'date', contact_id: 'text', gross_amount: 'usd', campaign: 'text', method: 'text', fund_id: 'text', batch_id: 'text?' },
   wires: {
     id: 'text', method: 'text', date: 'date', account: 'text', usd_paid: 'usd', kes_sent: 'kes?', kes_bank_fee: 'kes?', kes_received: 'kes?',

@@ -23,3 +23,18 @@ export function quarterDates(quarter: string): { from: string; to: string; month
   const lastDay = match[2] === '1' || match[2] === '4' ? 31 : 30;
   return { from: `${first}-01`, to: `${last}-${lastDay}`, months: [first, addMonths(first, 1), last] };
 }
+
+const DAY = 86_400_000;
+const utc = (date: string): number => Date.parse(`${date}T00:00:00Z`);
+
+/** Weekdays from one date to another. Bank holidays aren't known, so they count. */
+export function businessDaysBetween(a: string, b: string): number {
+  const [from, to] = [utc(a), utc(b)].sort((x, y) => x - y) as [number, number];
+  let days = 0;
+  for (let day = from + DAY; day <= to; day += DAY) if (![0, 6].includes(new Date(day).getUTCDay())) days++;
+  return days;
+}
+
+/** For messages: "Mar 4, 2030". */
+export const showDate = (date: string): string =>
+  new Date(utc(date)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });

@@ -1,27 +1,24 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
-import {
-  reviewDraft, type Answer, type Check, type Choice, type Draft, type DraftLine, type Review as Result,
-} from '../import/fieldReportReview';
-import { POT_IDS, POTS } from '../model/categories';
-import { kes, type Kes } from '../model/money';
+import { useState } from 'preact/hooks';
+import { reviewDraft, type Draft, type DraftLine } from '../import/fieldReportReview';
+import { POT_IDS, POTS, US_GROUP } from '../model/categories';
+import { kes } from '../model/money';
 import type { Category, Pot } from '../model/tables';
-import { explain } from '../problem';
-import type { AppData } from './App';
+import { savedReports, type AppData } from './data';
+import { CategorySelect, CheckList, Document, SaveBar, Shillings, Status } from './ReviewParts';
 import { monthName } from './text';
 
 interface Props {
   draft: Draft; data: AppData;
   onChange: (draft: Draft) => void;
-  onSave: (review: Result) => Promise<void>;
+  onSave: () => Promise<void>;
   onCancel: () => void;
 }
 
 export function Review({ draft, data, onChange, onSave, onCancel }: Props) {
   const [row, setRow] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState('');
-  const review = reviewDraft(draft, { reports: data.reports, pots: data.pots, lines: data.lines }, data.wires);
-  const replacing = data.reports.find((r) => r.month === draft.month);
+  const review = reviewDraft(draft, savedReports(data), data.wires);
+  const categories = data.categories.filter((c) => c.group !== US_GROUP);
+  const replacing = data.field_reports.find((r) => r.month === draft.month);
   const same = replacing?.document_id === `doc-${draft.sha256}`;
 
   const change = (part: Partial<Draft>) => onChange({ ...draft, ...part });
@@ -40,10 +37,6 @@ export function Review({ draft, data, onChange, onSave, onCancel }: Props) {
     });
   };
 
-  const open = review.checks.filter((c) => c.status === 'problem');
-  const waiting = open.filter((c) => !c.answered).length;
-  const notes = review.checks.filter((c) => c.status === 'note');
-  const good = review.checks.filter((c) => c.status === 'ok');
   const shown = POT_IDS.filter((pot) => review.pots.some((p) => p.pot === pot));
   const homeless = draft.lines.filter((l) => !l.pot);
 
@@ -61,41 +54,10 @@ export function Review({ draft, data, onChange, onSave, onCancel }: Props) {
                 : `A report for ${monthName(draft.month)} is already saved. Saving this one replaces it.`}
             </p>
           )}
-          <p role="status"><strong>
-            {waiting ? `${waiting === 1 ? 'One thing needs' : `${waiting} things need`} your attention.` : 'Everything is ready to save.'}
-          </strong></p>
+          <Status checks={review.checks} />
         </section>
 
-        {open.length > 0 && (
-          <section class="card attention">
-            <h2>Needs your attention</h2>
-            <ul class="checks">
-              {open.map((check) => (
-                <li key={check.id} class={check.answered ? 'answered' : 'problem'}>
-                  <p>{check.message}</p>
-                  {(check.question || check.can_explain) && (
-                    <AnswerForm
-                      check={check} answer={draft.answers[check.id]} categories={data.categories}
-                      onChange={(answer) => change({ answers: { ...draft.answers, [check.id]: answer } })}
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {notes.length > 0 && (
-          <section class="card">
-            <h2>Worth knowing</h2>
-            <ul class="checks">{notes.map((c) => <li key={c.id}><p>{c.message}</p></li>)}</ul>
-          </section>
-        )}
-        {good.length > 0 && (
-          <details class="card">
-            <summary><strong>{good.length === 1 ? 'One check passed' : `${good.length} checks passed`}</strong><span class="status confirmed">See them</span></summary>
-            <ul class="checks">{good.map((c) => <li key={c.id} class="ok"><p>{c.message}</p></li>)}</ul>
-          </details>
-        )}
+        <CheckList checks={review.checks} answers={draft.answers} categories={categories} onAnswer={(answers) => change({ answers })} />
 
         <section class="card">
           <h2>Money in Kenya, in shillings</h2>
@@ -118,71 +80,19 @@ export function Review({ draft, data, onChange, onSave, onCancel }: Props) {
         </section>
 
         {homeless.length > 0 && (
-          <Lines title="Which money paid for these?" lines={homeless} categories={data.categories} onLine={changeLine} onShow={setRow}
+          <Lines title="Which money paid for these?" lines={homeless} categories={categories} onLine={changeLine} onShow={setRow}
             onDelete={(id) => change({ lines: draft.lines.filter((l) => l.id !== id) })} />
         )}
         {shown.map((pot) => (
-          <Lines key={pot} title={POTS[pot].name} lines={draft.lines.filter((l) => l.pot === pot)} categories={data.categories}
+          <Lines key={pot} title={POTS[pot].name} lines={draft.lines.filter((l) => l.pot === pot)} categories={categories}
             onLine={changeLine} onShow={setRow} onAdd={() => addLine(pot)}
             onDelete={(id) => change({ lines: draft.lines.filter((l) => l.id !== id) })} />
         ))}
 
-        <div class="actions savebar">
-          <button
-            class="primary" disabled={!review.ready || saving}
-            onClick={async () => {
-              setSaving(true);
-              setFailed('');
-              try { await onSave(review); } catch (error) { setFailed(explain(error, 'It wasn’t saved. Try again.')); setSaving(false); }
-            }}
-          >
-            {saving ? 'Saving…' : replacing && !same ? 'Replace saved report' : 'Save report'}
-          </button>
-          <button disabled={saving} onClick={onCancel}>Discard</button>
-          {failed ? <span role="alert">{failed}</span> : waiting > 0 && <span class="muted">Answer what’s above first.</span>}
-        </div>
+        <SaveBar checks={review.checks} label={replacing && !same ? 'Replace saved report' : 'Save report'} onSave={onSave} onCancel={onCancel} />
       </div>
-      <Document rows={draft.rows} row={row} />
+      <Document rows={draft.rows} row={row} title="The report as sent" />
     </div>
-  );
-}
-
-const CHOICES: Record<Choice, string> = {
-  held: 'It’s still held. Carry it forward.',
-  spent: 'It was spent, but not reported.',
-  correction: 'An earlier report was wrong.',
-};
-
-function AnswerForm({ check, answer = { note: '' }, categories, onChange }: {
-  check: Check; answer: Answer | undefined; categories: Category[]; onChange: (answer: Answer) => void;
-}) {
-  const { question } = check;
-  const choices = (Object.keys(CHOICES) as Choice[]).filter((c) => c !== 'spent' || (question && question.difference > 0));
-  const label = !question ? 'Why is it still right to save?' : answer.choice === 'spent' ? 'What was it spent on, and about when?' : 'What was the mistake?';
-  return (
-    <>
-      {question && (
-        <fieldset>
-          <legend class="hidden">What happened?</legend>
-          {choices.map((choice) => (
-            <label key={choice} class="choice">
-              <input type="radio" name={check.id} checked={answer.choice === choice} onChange={() => onChange({ ...answer, choice })} />
-              {choice === 'held' && question.difference < 0 ? 'The app’s balance is right. Keep it.' : CHOICES[choice]}
-            </label>
-          ))}
-        </fieldset>
-      )}
-      {question && answer.choice === 'spent' && !POTS[question.pot].category && (
-        <label class="field">Category
-          <CategorySelect value={answer.category_id ?? null} categories={categories} onChange={(category_id) => onChange({ ...answer, category_id })} />
-        </label>
-      )}
-      {(!question || answer.choice === 'spent' || answer.choice === 'correction') && (
-        <label class="field">{label}
-          <input type="text" value={answer.note} onInput={(e) => onChange({ ...answer, note: e.currentTarget.value })} />
-        </label>
-      )}
-    </>
   );
 }
 
@@ -221,55 +131,5 @@ function Lines({ title, lines, categories, onLine, onDelete, onAdd, onShow }: {
       </ul>
       {onAdd && <button onClick={onAdd}>Add a line</button>}
     </section>
-  );
-}
-
-function CategorySelect({ value, categories, onChange, label }: {
-  value: string | null; categories: Category[]; onChange: (id: string) => void; label?: string;
-}) {
-  const groups = [...new Set(categories.map((c) => c.group))];
-  return (
-    <select aria-label={label} class={value ? '' : 'empty'} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)}>
-      <option value="" disabled>Choose a category</option>
-      {groups.map((group) => (
-        <optgroup key={group} label={group}>
-          {categories.filter((c) => c.group === group && (c.active || c.id === value)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </optgroup>
-      ))}
-    </select>
-  );
-}
-
-/** Keeps what is being typed until it is a whole number, and puts the old amount back if it never is. */
-function Shillings({ value, onChange, label }: { value: Kes; onChange: (value: Kes) => void; label: string }) {
-  const [typed, setTyped] = useState<string | null>(null);
-  return (
-    <input
-      class="amount" type="text" inputMode="numeric" aria-label={label} value={typed ?? value.toLocaleString('en-US')}
-      onInput={(e) => {
-        const text = e.currentTarget.value;
-        setTyped(text);
-        if (/^\s*-?\d[\d,]{0,12}\s*$/.test(text)) onChange(kes(Number(text.replaceAll(',', ''))));
-      }}
-      onBlur={() => setTyped(null)}
-    />
-  );
-}
-
-function Document({ rows, row }: { rows: string[]; row: number | null }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(() => matchMedia('(min-width: 64rem)').matches);
-  useEffect(() => {
-    const line = box.current?.querySelector<HTMLElement>('.here');
-    // Scrolls the document only, never the page.
-    if (line && box.current) box.current.scrollTop = line.offsetTop - box.current.clientHeight / 3;
-  }, [row]);
-  return (
-    <details class="card document" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary><strong>The report as sent</strong></summary>
-      <div class="paper" ref={box} tabIndex={0}>
-        {rows.map((text, i) => <div key={i} class={i === row ? 'here' : ''}>{text || ' '}</div>)}
-      </div>
-    </details>
   );
 }
