@@ -1,0 +1,21 @@
+# Ngoliba Finance
+
+A web app for a volunteer treasurer: upload the month's documents, check the numbers, and print a board report each quarter.
+
+The app is public. The data is not: it will live in the nonprofit's own Google Drive. Until that is connected, the app runs as a demo with made-up numbers.
+
+## Never commit real data
+
+Real files go in `private/`, which Git ignores. `npm run privacy` checks every commit and the built site. Put names that must never appear in `private/denylist.txt`, one per line, and it will search for those too.
+
+## Working on it
+
+```
+npm install
+npm run dev      # run locally
+npm run check    # tests, build and privacy check
+```
+
+Pushing to `main` runs the same checks, then deploys to GitHub Pages. In the repo's Settings, under Pages, the source must be set to GitHub Actions.
+
+Money is stored as whole US cents and whole Kenya shillings, never decimals.

@@ -1,0 +1,87 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f6f5f0, #141816);
+  --card: light-dark(#fff, #1e2421);
+  --ink: light-dark(#1d2421, #ecefeb);
+  --muted: light-dark(#5b665f, #a3afa8);
+  --line: light-dark(#e0e0d6, #343d38);
+  --green: #1f4d3f;
+  --link: light-dark(#1f6650, #8fd0b6);
+  --good: light-dark(#1f6b46, #86d3a8);
+  --warn: light-dark(#8a5300, #f0bd6c);
+  --bad: light-dark(#a8322a, #f59a90);
+  --warn-bg: light-dark(#fdf1d8, #3a2e14);
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+main, .demo { max-width: 44rem; margin-inline: auto; padding-inline: 1rem; }
+main { padding-bottom: 3rem; }
+
+.top {
+  background: var(--green);
+  color: #fff;
+  padding: max(.75rem, env(safe-area-inset-top)) 1rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 2rem;
+  align-items: center;
+}
+.brand { font-weight: 650; padding-bottom: .25rem; }
+nav { display: flex; flex-wrap: wrap; margin-inline: -.6rem; }
+nav a {
+  color: #dcebe4;
+  text-decoration: none;
+  padding: .6rem;
+  min-height: 2.75rem;
+  border-bottom: 3px solid transparent;
+}
+nav a[aria-current] { color: #fff; border-color: #f2c14e; }
+
+.demo { background: var(--warn-bg); margin-top: 1rem; padding-block: .5rem; border-radius: .5rem; }
+@media (max-width: 46rem) { .demo { margin-inline: 1rem; } }
+
+h1 { font-size: 1.6rem; margin: 1.25rem 0 .75rem; }
+h2 { font-size: 1.1rem; margin: 0 0 .25rem; }
+h3 { font-size: .9rem; margin: 1.25rem 0 0; color: var(--muted); }
+p { margin: .5rem 0; }
+a { color: var(--link); }
+:focus-visible { outline: 3px solid #f2c14e; outline-offset: 2px; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  padding: 1rem;
+  margin-bottom: .75rem;
+}
+.muted { color: var(--muted); }
+span.muted { display: block; font-size: .875rem; }
+.big { font-size: 2rem; font-weight: 650; margin: 0; font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.negative { color: var(--bad); }
+.notice { background: var(--warn-bg); padding: .5rem .75rem; border-radius: .5rem; }
+
+.rows { list-style: none; margin: .25rem 0 0; padding: 0; }
+.rows li, summary, .total { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.rows li { padding: .6rem 0; border-top: 1px solid var(--line); }
+.rows li:first-child { border-top: 0; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+.total { font-weight: 650; padding: .5rem 1rem; }
+
+.status { font-size: .9rem; font-weight: 600; text-align: right; }
+.status.confirmed { color: var(--good); }
+.status.needs_review { color: var(--warn); }
+.status.missing { color: var(--muted); }
+
+/* Keeps all six links on one line on a phone. */
+@media (max-width: 30rem) {
+  nav { margin-inline: -.35rem; }
+  nav a { padding: .7rem .35rem; font-size: .875rem; }
+}
