@@ -1,8 +1,14 @@
 import type { TableName, Tables } from '../model/tables';
 
+/** Rows to save and rows to delete, all in one go. Saving replaces any row with the same id. */
+export interface Changes {
+  save?: { [T in TableName]?: Tables[T][] };
+  remove?: { [T in TableName]?: string[] };
+}
+
 /** Where the data lives. In memory for tests and the demo; a Google Sheet from milestone 4. */
 export interface Store {
   list<T extends TableName>(table: T): Promise<Tables[T][]>;
-  /** Adds rows, or replaces those with the same id, so saving twice changes nothing. */
-  upsert<T extends TableName>(table: T, rows: Tables[T][]): Promise<void>;
+  /** All or nothing. Saving the same rows twice changes nothing. */
+  commit(changes: Changes): Promise<void>;
 }

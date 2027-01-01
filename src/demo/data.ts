@@ -1,9 +1,13 @@
 // Everything here is made up. Round numbers and the year 2030 are deliberate,
 // so demo figures can never be mistaken for real ones.
-import { cents, type Cents } from '../model/money';
-import type { Account, Fund, FundEntry, SourceDocument } from '../model/tables';
+import { changesFor, makeDraft, reviewDraft } from '../import/fieldReportReview';
+import { KENYA_CATEGORIES } from '../model/categories';
+import { effectiveRate } from '../model/kenya';
+import { cents, kes, type Cents } from '../model/money';
+import type { Account, Fund, FundEntry, SourceDocument, Wire } from '../model/tables';
 import { MemoryStore } from '../store/memory';
 import type { Store } from '../store/store';
+import { DEMO_FEBRUARY } from './fieldReports';
 
 export const DEMO_MONTH = '2030-03';
 
@@ -77,16 +81,27 @@ const entries: FundEntry[] = [
 ];
 
 const documents: SourceDocument[] = [
-  { id: 'doc-1', type: 'field_report', period: DEMO_MONTH, drive_file_id: null, sha256: 'demo-1', status: 'needs_review' },
   { id: 'doc-2', type: 'xe', period: DEMO_MONTH, drive_file_id: null, sha256: 'demo-2', status: 'confirmed' },
   { id: 'doc-3', type: 'checking_statement', period: DEMO_MONTH, drive_file_id: null, sha256: 'demo-3', status: 'confirmed' },
 ];
 
+const DEMO_FEE = 2000;
+const wire = (id: string, date: string, for_month: string, dollars: number, sent: number): Wire => ({
+  id, method: 'xe', date, account: 'checking', usd_paid: usd(dollars), kes_sent: kes(sent), kes_bank_fee: kes(DEMO_FEE),
+  kes_received: kes(sent - DEMO_FEE), effective_rate: effectiveRate(usd(dollars), kes(sent)), for_month, xe_reference: null,
+});
+const wires: Wire[] = [
+  wire('wire-feb', '2030-01-23', '2030-02', 2_000, 202_000),
+  wire('wire-mar', '2030-02-23', '2030-03', 3_500, 352_000),
+];
+
 export async function demoStore(): Promise<Store> {
   const store = new MemoryStore();
-  await store.upsert('accounts', accounts);
-  await store.upsert('funds', funds);
-  await store.upsert('fund_entries', entries);
-  await store.upsert('documents', documents);
+  const now = `${DEMO_MONTH}-01T00:00:00.000Z`;
+  await store.commit({ save: { accounts, funds, categories: KENYA_CATEGORIES, fund_entries: entries, documents, wires } });
+  // February is saved already, so March has something to be checked against.
+  const draft = makeDraft(DEMO_FEBRUARY, { name: 'February report', sha256: 'demo-february' }, []);
+  const nothing = { reports: [], pots: [], lines: [], notes: [] };
+  await store.commit(changesFor(draft, reviewDraft(draft, nothing, wires), nothing, now));
   return store;
 }

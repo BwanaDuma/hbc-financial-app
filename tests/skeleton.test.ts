@@ -21,13 +21,13 @@ describe('MemoryStore', () => {
   const rule = { id: 'a', pattern: 'paint', category_id: 'repairs', fund_id: null, source: 'test' };
   it('changes nothing when the same rows are saved twice', async () => {
     const store = new MemoryStore();
-    await store.upsert('rules', [rule]);
-    await store.upsert('rules', [rule]);
+    await store.commit({ save: { rules: [rule] } });
+    await store.commit({ save: { rules: [rule] } });
     expect(await store.list('rules')).toEqual([rule]);
   });
   it('hands out copies', async () => {
     const store = new MemoryStore();
-    await store.upsert('rules', [rule]);
+    await store.commit({ save: { rules: [rule] } });
     (await store.list('rules'))[0]!.pattern = 'changed';
     expect((await store.list('rules'))[0]!.pattern).toBe('paint');
   });

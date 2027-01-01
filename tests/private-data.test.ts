@@ -2,9 +2,12 @@
 // Skips when that file isn't there. Don't write any real figure in this file.
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { changesFor, makeDraft, reviewDraft } from '../src/import/fieldReportReview';
 import { defaultForMonth, effectiveRate, kesReceived, wireCost } from '../src/model/kenya';
 import * as legacy from '../src/model/legacy';
-import { cents, kes, sumCents } from '../src/model/money';
+import { cents, kes, sumCents, sumKes } from '../src/model/money';
+import { carriedForward } from '../src/model/pots';
+import { MemoryStore } from '../src/store/memory';
 
 const FILE = 'private/TEST-DATA.md';
 const text = existsSync(FILE) ? readFileSync(FILE, 'utf8') : '';
@@ -116,5 +119,54 @@ describe.skipIf(!text)('real 2026 figures', () => {
     // The sheet divided by a rate rounded to four places, so do the same here.
     expect(Math.round((shillings(spent) / regularRate!) * 100)).toBe(usd(wrong));
     expect(usd(building![2])).toBe(usd(right));
+  });
+});
+
+// The four real reports, as text, in private/samples/. Each is imported and answered as the treasurer would.
+const MONTHS: [string, string, string][] = [['AUGUST', '2026-08', 'Aug'], ['SEPTEMBER', '2026-09', 'Sep'], ['OCTOBER', '2026-10', 'Oct'], ['NOVEMBER', '2026-11', 'Nov']];
+const sample = (name: string) => `private/samples/${name}.txt`;
+
+describe.skipIf(!text || !MONTHS.every(([name]) => existsSync(sample(name))))('real field reports', () => {
+  it('match the test data, month after month', async () => {
+    const store = new MemoryStore();
+    const wireRows = tables(1)[0]!.slice(1);
+    const spentCells = tables(2)[0]!.slice(1).flat();
+    await store.commit({ save: { wires: wireRows.flatMap(([month, , paid, sent, received], i) => {
+      const found = MONTHS.find(([, , short]) => short === month);
+      return found ? [{ id: `w${i}`, method: 'xe' as const, date: '', account: 'checking', usd_paid: usd(paid), kes_sent: shillings(sent), kes_bank_fee: kes(1740),
+        kes_received: shillings(received), effective_rate: null, for_month: found[1], xe_reference: null }] : [];
+    }) } });
+
+    const asked: string[] = [];
+    for (const [name, month, short] of MONTHS) {
+      const saved = { reports: await store.list('field_reports'), pots: await store.list('field_pots'), lines: await store.list('field_lines'), notes: await store.list('check_notes') };
+      const wires = await store.list('wires');
+      const draft = makeDraft(readFileSync(sample(name), 'utf8'), { name, sha256: name }, []);
+      expect(draft.month).toBe(month);
+      expect(draft.unread, name).toEqual([]);
+      expect(sumKes(draft.lines.map((l) => l.kes)), name).toBe(shillings(spentCells[spentCells.indexOf(short) + 1]));
+      const first = reviewDraft(draft, saved, wires);
+      const open = first.checks.filter((c) => !c.answered);
+      asked.push(...open.map((c) => `${short} ${c.id}`));
+      for (const c of open) draft.answers[c.id] = { choice: 'spent', note: 'Distributed; date not known' };
+      await store.commit(changesFor(draft, reviewDraft(draft, saved, wires), saved, '2027-01-01T00:00:00.000Z'));
+      if (short === 'Sep') {
+        const held = Number(/Total \*\*([\d,]+) KES/.exec(section(4))![1]!.replaceAll(',', ''));
+        const now = { reports: await store.list('field_reports'), pots: await store.list('field_pots'), lines: await store.list('field_lines') };
+        expect(sumKes(carriedForward(now, '2026-10')!.pots.values())).toBe(held);
+      }
+    }
+    // The one real gap is the only thing the app asks about.
+    expect(asked).toEqual(['Sep opening-benevolence']);
+
+    for (const [name, month] of [['October', '2026-10'], ['November', '2026-11']] as const) {
+      const detail = section(2).split('\n').find((l) => l.startsWith(`**${name} detail`))!;
+      const printed = (word: string) => Number(new RegExp(`${word}[a-z ]* ([\\d,]+)`).exec(detail)?.[1]!.replaceAll(',', '') ?? 0);
+      const lines = (await store.list('field_lines')).filter((l) => l.report_id === `field-${month}`);
+      const total = (id: string) => sumKes(lines.filter((l) => l.category_id === id).map((l) => l.kes));
+      for (const [id, word] of Object.entries({ salaries: 'salaries', security: 'security', supplies: 'operating', repairs: 'repairs', care: 'individual', college: 'graduation', admin: 'admin', lodging: 'college' })) {
+        expect(total(id), `${name} ${id}`).toBe(printed(word));
+      }
+    }
   });
 });

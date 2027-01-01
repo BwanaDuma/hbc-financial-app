@@ -3,6 +3,7 @@ import { balance } from '../model/balances';
 import { formatUsd } from '../model/money';
 import type { DocumentStatus, DocumentType } from '../model/tables';
 import type { AppData } from './App';
+import { monthName } from './text';
 
 const CHECKLIST: [DocumentType, string][] = [
   ['field_report', 'Field report from Kenya'],
@@ -17,9 +18,6 @@ const STATUS: Record<DocumentStatus | 'missing', string> = {
   needs_review: 'Needs your review',
   missing: 'Not uploaded',
 };
-
-const monthName = (month: string) =>
-  new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export function Home({ data }: { data: AppData }) {
   const items = CHECKLIST.map(([type, label]) => {
@@ -39,7 +37,9 @@ export function Home({ data }: { data: AppData }) {
           {items.map((item) => (
             <li key={item.type}>
               <span>{item.label}</span>
-              <span class={`status ${item.status}`}>{STATUS[item.status]}</span>
+              {item.type === 'field_report' && item.status === 'missing'
+                ? <a href="#/upload">Upload</a>
+                : <span class={`status ${item.status}`}>{STATUS[item.status]}</span>}
             </li>
           ))}
         </ul>

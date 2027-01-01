@@ -8,6 +8,9 @@ export interface Category { id: string; name: string; group: string; active: boo
 
 export type DocumentType = 'field_report' | 'xe' | 'checking_statement' | 'cia_statement' | 'keela';
 export type DocumentStatus = 'needs_review' | 'confirmed';
+/** Money in Kenya is counted in separate pots. */
+export type Pot = 'monthly' | 'high_school' | 'college' | 'benevolence' | 'building' | 'audit';
+
 export interface SourceDocument {
   id: string; type: DocumentType; period: string; drive_file_id: string | null; sha256: string; status: DocumentStatus;
 }
@@ -31,8 +34,23 @@ export interface WireSplit { id: string; wire_id: string; fund_id: string; kes: 
 export interface FieldReport { id: string; month: string; document_id: string; status: DocumentStatus }
 export interface FieldLine {
   id: string; report_id: string; date: string | null; description: string; kes: Kes; category_id: string;
-  fund_id: string; usd: Cents | null; rate_used: number | null;
+  /** Which pot of money in Kenya paid for it. Each pot belongs to a fund. */
+  pot: Pot; fund_id: string;
+  /** not_itemized: money the treasurer knows was spent, though no report lists it. */
+  source: 'report' | 'added' | 'not_itemized';
+  usd: Cents | null; rate_used: number | null;
 }
+/** One pot in one report. What is left is always calculated, never stored. */
+export interface FieldPot {
+  id: string; report_id: string; pot: Pot;
+  /** As printed. Used only for the earliest report; after that the app carries its own balance. */
+  opening: Kes;
+  received: Kes;
+  /** Fixes a mistake in an earlier report. */
+  correction: Kes; note: string;
+}
+/** Why something that didn't tie out was accepted. Shown in the board report's notes. */
+export interface CheckNote { id: string; report_id: string; check: string; message: string; explanation: string; date: string }
 export interface FundEntry {
   id: string; date: string; fund_id: string; account_id: string;
   /** Signed: money in is positive, money out is negative. */
@@ -49,6 +67,7 @@ export interface AuditEntry {
 export interface Tables {
   accounts: Account; funds: Fund; categories: Category; documents: SourceDocument; bank_txns: BankTxn;
   donations: Donation; wires: Wire; wire_splits: WireSplit; field_reports: FieldReport; field_lines: FieldLine;
+  field_pots: FieldPot; check_notes: CheckNote;
   fund_entries: FundEntry; pledges: Pledge; rules: Rule; periods: Period; audit: AuditEntry;
 }
 export type TableName = keyof Tables;

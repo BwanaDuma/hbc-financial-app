@@ -17,6 +17,12 @@ export const sumCents = (values: Iterable<Cents>): Cents => {
   return cents(total);
 };
 
+export const sumKes = (values: Iterable<Kes>): Kes => {
+  let total = 0;
+  for (const value of values) total += value;
+  return kes(total);
+};
+
 /** 123456 -> "$1,234.56". Negative amounts read "-$5.00". */
 export function formatUsd(value: Cents): string {
   const size = Math.abs(whole(value));

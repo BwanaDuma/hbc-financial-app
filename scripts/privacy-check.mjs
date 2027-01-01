@@ -59,11 +59,15 @@ if (terms.length) {
     const text = added.split('\n').filter((line) => !/^(index |@@ )/.test(line)).join('\n');
     search(`commit ${commit.slice(0, 8)}`, text);
   }
+  // The PDF library is full of number tables. Skip it only if it is exactly the published file.
+  const library = 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs';
+  const published = existsSync(library) ? readFileSync(library, 'utf8') : null;
   if (existsSync('dist')) {
     for (const entry of readdirSync('dist', { recursive: true, withFileTypes: true })) {
       if (entry.isFile()) {
         const path = `${entry.parentPath}/${entry.name}`;
-        search(path, readFileSync(path, 'utf8'));
+        const text = readFileSync(path, 'utf8');
+        if (text !== published) search(path, text);
       }
     }
   }

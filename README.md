@@ -18,4 +18,6 @@ npm run check    # tests, build and privacy check
 
 Pushing to `main` runs the same checks, then deploys to GitHub Pages. In the repo's Settings, under Pages, the source must be set to GitHub Actions.
 
+Real field reports for testing go in `private/samples/` as text (`AUGUST.txt` and so on), with `TEST-DATA.md` in `private/`. Those tests skip when the files aren't there.
+
 Money is stored as whole US cents and whole Kenya shillings, never decimals.
