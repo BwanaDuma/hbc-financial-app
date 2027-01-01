@@ -26,3 +26,15 @@ export function formatUsd(value: Cents): string {
 }
 
 export const formatKes = (value: Kes): string => `KES ${whole(value).toLocaleString('en-US')}`;
+
+/** value × by ÷ of, in exact whole-number arithmetic, rounded half away from zero. */
+export function mulDiv(value: number, by: number, of: number): number {
+  if (of === 0) throw new Error('Cannot divide by zero');
+  const top = BigInt(whole(value)) * BigInt(whole(by));
+  const bottom = BigInt(whole(of));
+  const negative = top < 0n !== bottom < 0n;
+  const size = (top < 0n ? -top : top) * 2n;
+  const divisor = bottom < 0n ? -bottom : bottom;
+  const rounded = Number((size + divisor) / (divisor * 2n));
+  return whole(negative && rounded !== 0 ? -rounded : rounded);
+}

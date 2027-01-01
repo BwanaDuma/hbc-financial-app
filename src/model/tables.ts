@@ -1,6 +1,7 @@
 // One interface per tab of the Google Sheet. Dates are 'YYYY-MM-DD', months 'YYYY-MM'.
 import type { Cents, Kes } from './money';
 
+// opening_balance is only checked against the opening fund entries. It is never added to them.
 export interface Account { id: string; name: string; last4: string; opening_date: string; opening_balance: Cents }
 export interface Fund { id: string; name: string; purpose: string; restricted: boolean; target: Cents | null; active: boolean }
 export interface Category { id: string; name: string; group: string; active: boolean }
