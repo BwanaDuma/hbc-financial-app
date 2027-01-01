@@ -2,7 +2,7 @@
 
 A web app for a volunteer treasurer: upload the month's documents, check the numbers, and print a board report each quarter.
 
-The app is public. The data is not: it will live in the nonprofit's own Google Drive. Until a Google client ID is set in `src/config.ts`, the app runs as a demo with made-up numbers. Signing in asks only for the `drive.file` scope, so the app can see only files it created.
+The app is public. The data is not: it will live in the nonprofit's own Google Drive. There is also a demo with made-up numbers. The Google client ID is in `src/config.ts`; it is not a secret, and works only from the site's own address. Signing in asks only for the `drive.file` scope, so the app can see only files it created.
 
 ## Never commit real data
 
