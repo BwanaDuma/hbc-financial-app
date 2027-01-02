@@ -33,6 +33,13 @@ export interface Donation {
   id: string; external_key: string; date: string; contact_id: string; gross_amount: Cents; campaign: string;
   method: string; fund_id: string; batch_id: string | null;
 }
+/** What one campaign brought in over a stretch of months. Totals only: who gave stays in Keela. */
+export interface Gift { id: string; period_id: string; from: string; to: string; campaign: string; fund_id: string; gross_amount: Cents; count: number; document_id: string }
+/**
+ * A bank deposit, or part of one, as sorted while reviewing one period's gifts. One deposit can hold checks from
+ * two periods, and money that isn't in Keela at all. That last kind has a fund; gifts get theirs from Keela.
+ */
+export interface GiftDeposit { id: string; txn_id: string; period_id: string; fund_id: string | null; amount: Cents }
 export interface Wire {
   id: string; method: 'xe' | 'hand_carried'; date: string; account: string; usd_paid: Cents;
   kes_sent: Kes | null; kes_bank_fee: Kes | null; kes_received: Kes | null;
@@ -67,6 +74,7 @@ export interface FundEntry {
   amount: Cents;
   kind: 'in' | 'out' | 'transfer'; source_type: string; source_id: string; note: string;
 }
+/** contact_id is whatever name or initials he uses for the donor. */
 export interface Pledge { id: string; contact_id: string; amount_paid: Cents; date_paid: string; covers_from: string; months: number }
 export interface Rule { id: string; pattern: string; category_id: string | null; fund_id: string | null; source: string }
 export interface Period { id: string; quarter: string; status: 'open' | 'closed'; closed_at: string | null; snapshot: string | null }
@@ -76,7 +84,7 @@ export interface AuditEntry {
 
 export interface Tables {
   accounts: Account; funds: Fund; categories: Category; documents: SourceDocument; bank_txns: BankTxn; statements: Statement;
-  donations: Donation; wires: Wire; wire_splits: WireSplit; field_reports: FieldReport; field_lines: FieldLine;
+  donations: Donation; gifts: Gift; gift_deposits: GiftDeposit; wires: Wire; wire_splits: WireSplit; field_reports: FieldReport; field_lines: FieldLine;
   field_pots: FieldPot; check_notes: CheckNote;
   fund_entries: FundEntry; pledges: Pledge; rules: Rule; periods: Period; audit: AuditEntry;
 }

@@ -41,5 +41,6 @@ export async function openFile(file: File, readWord?: ReadWord): Promise<OpenedF
     return { name: file.name, sha256: await sha256(data), text: await readWord(original, file.name), original };
   }
   if (/\.txt$/i.test(file.name) || file.type === 'text/plain') return openText(new TextDecoder().decode(data), file.name);
-  throw new Problem('This kind of file can’t be read yet. Use a PDF, or paste the text below.');
+  if (/\.(csv|xlsx?)$/i.test(file.name)) throw new Problem('The app doesn’t need the full Keela export, with everyone’s details in it. Paste the campaign totals below instead.');
+  throw new Problem('This kind of file can’t be read. Use a PDF, or paste the text below.');
 }

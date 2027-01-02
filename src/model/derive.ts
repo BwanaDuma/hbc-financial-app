@@ -2,23 +2,28 @@
 // added in any order: a wire finds its bank payment, and a field report shares out the wire that paid for it.
 import type { Changes, Store } from '../store/store';
 import { CASH_TO_KENYA, POTS } from './categories';
-import { businessDaysBetween, monthOf } from './dates';
+import { addMonths, businessDaysBetween, lastDay, monthOf } from './dates';
 import { kenyaLedger, wireCost, type FundKes, type FundMoney, type KenyaLedger, type KenyaSpending, type KenyaWire } from './kenya';
 import { cents, kes, mulDiv, type Cents } from './money';
 import { carriedForward } from './pots';
-import type { Account, BankTxn, FieldLine, FieldPot, FieldReport, FundEntry, Statement, TableName, Tables, Wire, WireSplit } from './tables';
+import { released } from './pledges';
+import type {
+  Account, BankTxn, FieldLine, FieldPot, FieldReport, FundEntry, Gift, GiftDeposit, Pledge, Statement, TableName, Tables, Wire, WireSplit,
+} from './tables';
 
 export interface Books {
   accounts: Account[]; statements: Statement[]; bank_txns: BankTxn[]; wires: Wire[]; wire_splits: WireSplit[];
   field_reports: FieldReport[]; field_pots: FieldPot[]; field_lines: FieldLine[]; fund_entries: FundEntry[];
+  gifts: Gift[]; gift_deposits: GiftDeposit[]; pledges: Pledge[];
 }
 
 export async function readBooks(store: Store): Promise<Books> {
-  const [accounts, statements, bank_txns, wires, wire_splits, field_reports, field_pots, field_lines, fund_entries] = await Promise.all([
+  const [accounts, statements, bank_txns, wires, wire_splits, field_reports, field_pots, field_lines, fund_entries, gifts, gift_deposits, pledges] = await Promise.all([
     store.list('accounts'), store.list('statements'), store.list('bank_txns'), store.list('wires'), store.list('wire_splits'),
     store.list('field_reports'), store.list('field_pots'), store.list('field_lines'), store.list('fund_entries'),
+    store.list('gifts'), store.list('gift_deposits'), store.list('pledges'),
   ]);
-  return { accounts, statements, bank_txns, wires, wire_splits, field_reports, field_pots, field_lines, fund_entries };
+  return { accounts, statements, bank_txns, wires, wire_splits, field_reports, field_pots, field_lines, fund_entries, gifts, gift_deposits, pledges };
 }
 
 /** How XE's withdrawals are labelled by the bank. */
@@ -106,13 +111,67 @@ export function bankBalance(books: Pick<Books, 'accounts' | 'statements' | 'bank
   return cents(books.bank_txns.filter((t) => t.account === account && t.date <= asOf).reduce((sum, t) => sum + t.amount, first.opening as number));
 }
 
+/** The day the funds' starting balances are for. Null until he has entered them. */
+export const startedOn = (entries: FundEntry[]): string | null =>
+  entries.filter((e) => e.source_type === 'opening').map((e) => e.date).sort()[0] ?? null;
+
+/** Gifts counted by the end of `asOf` but banked later, like checks waiting to be deposited. */
+export function onTheWay(books: Pick<Books, 'gifts' | 'gift_deposits' | 'bank_txns'>, asOf: string): Cents {
+  const counted = new Set(books.gifts.filter((g) => lastDay(g.to) <= asOf).map((g) => g.period_id));
+  const later = new Set(books.bank_txns.filter((t) => t.date > asOf).map((t) => t.id));
+  return cents(books.gift_deposits.filter((d) => !d.fund_id && counted.has(d.period_id) && later.has(d.txn_id)).reduce((sum, d) => sum + d.amount, 0));
+}
+
+/** Each period's gifts go to their funds in full. What the card companies kept comes out of General Operating. */
+function giftEntries({ gifts, gift_deposits, bank_txns }: Books): FundEntry[] {
+  const notInKeela = gift_deposits.filter((d) => d.fund_id).flatMap((d): FundEntry[] => {
+    const txn = bank_txns.find((t) => t.id === d.txn_id);
+    return txn ? [{ id: `gifts:${d.id}`, date: txn.date, fund_id: d.fund_id!, account_id: txn.account, amount: d.amount, kind: 'in', source_type: 'gifts', source_id: txn.id, note: 'Deposit that isn’t in Keela' }] : [];
+  });
+  const given = [...new Set(gifts.map((g) => g.period_id))].flatMap((period) => {
+    const mine = gifts.filter((g) => g.period_id === period);
+    const date = lastDay(mine[0]!.to);
+    const banked = gift_deposits.filter((d) => d.period_id === period && !d.fund_id).reduce((sum, d) => sum + d.amount, 0);
+    const fees = mine.reduce((sum, g) => sum + g.gross_amount, 0) - banked;
+    const shared = { date, account_id: 'checking', source_type: 'gifts', source_id: period };
+    return [
+      ...mine.map((g): FundEntry => ({ ...shared, id: g.id, fund_id: g.fund_id, amount: g.gross_amount, kind: 'in', note: `Gifts: ${g.campaign}` })),
+      ...(fees ? [{ ...shared, id: `${period}:fees`, fund_id: 'general', amount: cents(-fees), kind: 'out', note: 'Card and online giving fees' } satisfies FundEntry] : []),
+    ];
+  });
+  return [...given, ...notInKeela];
+}
+
+/** Sets a prepaid pledge aside when it is paid, and moves a month's worth back at the end of each month, up to `until`. */
+function pledgeEntries(pledges: Pledge[], start: string, until: string): FundEntry[] {
+  return pledges.flatMap((pledge) => {
+    const move = (key: string, date: string, from: string, to: string, amount: Cents, note: string): FundEntry[] => {
+      const shared = { date, account_id: 'checking', kind: 'transfer' as const, source_type: 'pledge', source_id: pledge.id, note };
+      return [
+        { ...shared, id: `${pledge.id}:${key}:from`, fund_id: from, amount: cents(-amount) },
+        { ...shared, id: `${pledge.id}:${key}:to`, fund_id: to, amount },
+      ];
+    };
+    const entries: FundEntry[] = [];
+    if (pledge.date_paid > start && monthOf(pledge.date_paid) <= until) entries.push(...move('paid', pledge.date_paid, 'general', 'prepaid', pledge.amount_paid, 'Prepaid pledge set aside'));
+    // If it was paid before the start, the starting balance already holds what was left.
+    const end = addMonths(pledge.covers_from, pledge.months);
+    for (let month = monthOf(pledge.date_paid); month <= until; month = addMonths(month, 1)) {
+      const amount = released(pledge, month);
+      if (amount && lastDay(month) > start) entries.push(...move(month, lastDay(month), 'prepaid', 'general', amount, 'Prepaid pledge, this month’s part'));
+      if (month >= end) break;
+    }
+    return entries;
+  });
+}
+
 const DERIVED = ['accounts', 'wires', 'bank_txns', 'field_lines', 'fund_entries'] as const;
 
 /** Adds everything that follows from `changes` to the same save, so the two can never get out of step. */
 export function withDerived(changes: Changes, before: Books): Changes {
   // Only the tables it needs: callers may pass more.
-  const { accounts, statements, bank_txns, wires, wire_splits, field_reports, field_pots, field_lines, fund_entries } = before;
-  const after: Books = structuredClone({ accounts, statements, bank_txns, wires, wire_splits, field_reports, field_pots, field_lines, fund_entries });
+  const { accounts, statements, bank_txns, wires, wire_splits, field_reports, field_pots, field_lines, fund_entries, gifts, gift_deposits, pledges } = before;
+  const after: Books = structuredClone({ accounts, statements, bank_txns, wires, wire_splits, field_reports, field_pots, field_lines, fund_entries, gifts, gift_deposits, pledges });
   for (const table of Object.keys(after) as (keyof Books)[]) {
     const gone = new Set(changes.remove?.[table] ?? []);
     const rows = new Map((after[table] as { id: string }[]).filter((r) => !gone.has(r.id)).map((r) => [r.id, r]));
@@ -156,7 +215,12 @@ export function withDerived(changes: Changes, before: Books): Changes {
     for (const part of [...shares, fee]) totals.set(part.fund_id, (totals.get(part.fund_id) ?? 0) + part.usd);
     return [...totals].map(([fund, amount]) => entry(fund, cents(-amount), `Wire to Kenya for ${wire.for_month}`));
   });
-  after.fund_entries = [...after.fund_entries.filter((e) => e.source_type !== 'bank'), ...entries];
+  // Starting balances already hold everything up to their own day.
+  const start = startedOn(after.fund_entries);
+  const until = after.statements.filter((s) => s.account === 'checking').map((s) => monthOf(s.to)).sort().at(-1);
+  const fresh = [...entries, ...giftEntries(after)].filter((e) => !start || e.date > start);
+  if (start && until) fresh.push(...pledgeEntries(after.pledges, start, until));
+  after.fund_entries = [...after.fund_entries.filter((e) => !['bank', 'gifts', 'pledge'].includes(e.source_type)), ...fresh];
 
   const save: Record<string, unknown[]> = { ...changes.save };
   const remove: Record<string, string[]> = { ...changes.remove };

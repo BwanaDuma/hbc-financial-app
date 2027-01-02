@@ -83,7 +83,7 @@ summary::-webkit-details-marker { display: none; }
 .status.missing { color: var(--muted); }
 
 button, input, select, textarea { font: inherit; color: inherit; }
-button, select, input[type='text'], input[type='month'], textarea {
+button, select, input[type='text'], input[type='month'], input[type='date'], input[type='number'], textarea {
   background: var(--card);
   border: 1px solid var(--field);
   border-radius: .5rem;
@@ -170,3 +170,11 @@ select.empty { border: 2px solid var(--warn); }
 .payments p { display: flex; justify-content: space-between; gap: 1rem; margin: 0; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .5rem; margin-top: .5rem; }
 .pair select { width: 100%; }
+
+.amount.dollars { width: 8.5rem; }
+.deposit select { width: 13rem; max-width: 100%; }
+.parts > * { min-width: 0; }
+.parts select, .parts .amount { width: 100%; }
+@media (max-width: 30rem) { .deposit > select { width: 11.5rem; } }
+.deposit.parted { flex-wrap: wrap; }
+.parts { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .25rem .75rem; padding-left: .75rem; border-left: 4px solid var(--line); }

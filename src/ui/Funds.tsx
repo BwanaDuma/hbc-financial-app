@@ -12,7 +12,7 @@ export function Funds({ data }: { data: AppData }) {
   return (
     <>
       <p>Each fund is money set aside for a purpose. Together they add up to what’s in the bank. Tap a fund for its history.</p>
-      {!started && <p class="notice">Starting balances aren’t in yet, so for now these show only what has gone in and out since your first bank statement. They are not what each fund holds.</p>}
+      {!started && <p class="notice">Starting balances aren’t in yet, so for now these show only what has gone in and out since your first bank statement. They are not what each fund holds. <a href="#/settings">Enter the starting balances</a></p>}
       {funds.map((fund) => {
         const history = entries
           .filter((entry) => entry.fund_id === fund.id)

@@ -13,6 +13,8 @@ export const SCHEMA: { [T in TableName]: Record<keyof Tables[T], Type> } = {
   bank_txns: { id: 'text', account: 'text', date: 'date', description: 'text', amount: 'usd', type: 'text', document_id: 'text', matched_to: 'text?', category_id: 'text?', fund_id: 'text?', note: 'text' },
   statements: { id: 'text', account: 'text', from: 'date', to: 'date', opening: 'usd', ending: 'usd', document_id: 'text' },
   donations: { id: 'text', external_key: 'text', date: 'date', contact_id: 'text', gross_amount: 'usd', campaign: 'text', method: 'text', fund_id: 'text', batch_id: 'text?' },
+  gifts: { id: 'text', period_id: 'text', from: 'text', to: 'text', campaign: 'text', fund_id: 'text', gross_amount: 'usd', count: 'number', document_id: 'text' },
+  gift_deposits: { id: 'text', txn_id: 'text', period_id: 'text', fund_id: 'text?', amount: 'usd' },
   wires: {
     id: 'text', method: 'text', date: 'date', account: 'text', usd_paid: 'usd', kes_sent: 'kes?', kes_bank_fee: 'kes?', kes_received: 'kes?',
     effective_rate: 'number?', for_month: 'text', xe_reference: 'text?',

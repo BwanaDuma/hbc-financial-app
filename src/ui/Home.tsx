@@ -11,7 +11,7 @@ const CHECKLIST: [DocumentType, string][] = [
   ['xe', 'XE confirmation'],
   ['checking_statement', 'Checking statement'],
   ['cia_statement', 'Community Impact statement'],
-  ['keela', 'Keela gifts export'],
+  ['keela', 'Keela gift totals'],
 ];
 
 const STATUS: Record<DocumentStatus | 'missing', string> = {
@@ -22,6 +22,8 @@ const STATUS: Record<DocumentStatus | 'missing', string> = {
 
 export function Home({ data, month, onMonth }: { data: AppData; month: string; onMonth: (month: string) => void }) {
   const items = CHECKLIST.map(([type, label]) => {
+    // Gift totals usually cover a whole quarter.
+    if (type === 'keela' && data.gifts.some((g) => g.from <= month && g.to >= month)) return { type, label, status: 'confirmed' as const };
     const found = data.documents.find((d) => d.type === type && d.period === month);
     return { type, label, status: found?.status ?? ('missing' as const) };
   });
@@ -45,7 +47,7 @@ export function Home({ data, month, onMonth }: { data: AppData; month: string; o
           {items.map((item) => (
             <li key={item.type}>
               <span>{item.label}</span>
-              {item.type !== 'keela' && item.status === 'missing'
+              {item.status === 'missing'
                 ? <a href="#/upload">Upload</a>
                 : <span class={`status ${item.status}`}>{STATUS[item.status]}</span>}
             </li>
@@ -76,6 +78,12 @@ export function Home({ data, month, onMonth }: { data: AppData; month: string; o
           </ul>
         </>}
       </section>
+      {!started && data.statements.length > 0 && (
+        <section class="card">
+          <h2>What it’s for</h2>
+          <p>To see what each fund holds, <a href="#/settings">enter the starting balances</a>.</p>
+        </section>
+      )}
       {started && (
         <section class="card">
           <h2>What it’s for</h2>

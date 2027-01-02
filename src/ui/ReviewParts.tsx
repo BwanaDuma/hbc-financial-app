@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Answer, Answers, Check, Choice } from '../import/checks';
 import { POTS } from '../model/categories';
-import { kes, type Kes } from '../model/money';
+import { cents, kes, type Cents, type Kes } from '../model/money';
 import type { Category } from '../model/tables';
 import { explain } from '../problem';
 
@@ -59,7 +59,7 @@ export function CheckList({ checks, answers, categories, onAnswer }: {
   );
 }
 
-export function SaveBar({ checks, label, onSave, onCancel }: { checks: Check[]; label: string; onSave: () => Promise<void>; onCancel: () => void }) {
+export function SaveBar({ checks, label, aside, onSave, onCancel }: { checks: Check[]; label: string; aside?: string; onSave: () => Promise<void>; onCancel: () => void }) {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState('');
   const waiting = waitingFor(checks);
@@ -76,6 +76,7 @@ export function SaveBar({ checks, label, onSave, onCancel }: { checks: Check[]; 
         {saving ? 'Saving…' : label}
       </button>
       <button disabled={saving} onClick={onCancel}>Discard</button>
+      {aside && <strong class="num">{aside}</strong>}
       {failed ? <span role="alert">{failed}</span> : waiting > 0 && <span class="muted">Answer what’s above first.</span>}
     </div>
   );
@@ -146,6 +147,24 @@ export function Shillings({ value, onChange, label }: { value: Kes; onChange: (v
         const text = e.currentTarget.value;
         setTyped(text);
         if (/^\s*-?\d[\d,]{0,12}\s*$/.test(text)) onChange(kes(Number(text.replaceAll(',', ''))));
+      }}
+      onBlur={() => setTyped(null)}
+    />
+  );
+}
+
+/** Like Shillings, but in dollars and cents. */
+export function Dollars({ value, onChange, label }: { value: Cents; onChange: (value: Cents) => void; label: string }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <input
+      class="amount dollars" type="text" inputMode="decimal" aria-label={label} value={typed ?? (value / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+      onInput={(e) => {
+        const text = e.currentTarget.value;
+        setTyped(text);
+        const match = /^\s*(-?)\$?(\d[\d,]{0,11})(?:\.(\d{1,2}))?\s*$/.exec(text);
+        if (match) onChange(cents((match[1] ? -1 : 1) * (Number(match[2]!.replaceAll(',', '')) * 100 + Number((match[3] ?? '').padEnd(2, '0')))));
+        else if (!text.trim()) onChange(cents(0));
       }}
       onBlur={() => setTyped(null)}
     />

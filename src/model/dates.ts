@@ -38,3 +38,6 @@ export function businessDaysBetween(a: string, b: string): number {
 /** For messages: "Mar 4, 2030". */
 export const showDate = (date: string): string =>
   new Date(utc(date)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+/** The last day of a month: "2030-02" gives "2030-02-28". */
+export const lastDay = (month: string): string => new Date(utc(`${addMonths(month, 1)}-01`) - DAY).toISOString().slice(0, 10);

@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { DEMO_APRIL_STATEMENT, DEMO_APRIL_WIRE } from '../demo/bank';
+import { DEMO_APRIL_GIFTS, DEMO_APRIL_STATEMENT, DEMO_APRIL_WIRE } from '../demo/bank';
 import { DEMO_MARCH } from '../demo/fieldReports';
 import { explain } from '../problem';
 import { openFile, openText, type OpenedFile, type ReadWord } from '../import/openFile';
@@ -23,7 +23,7 @@ export function Upload({ onOpen, readWord, demo }: { onOpen: (file: OpenedFile) 
 
   return (
     <>
-      <p>Add a field report from Kenya, a bank statement or an XE confirmation. The app works out which it is, and you can add them in any order. Keela comes later.</p>
+      <p>Add a field report from Kenya, a bank statement or an XE confirmation. Or paste Keela’s campaign totals below. The app works out what each one is.</p>
       {problem && <p class="notice" role="alert">{problem}</p>}
       <label
         class={over ? 'card drop over' : 'card drop'}
@@ -47,8 +47,8 @@ export function Upload({ onOpen, readWord, demo }: { onOpen: (file: OpenedFile) 
         />
       </label>
       <section class="card">
-        <h2><label for="paste">Or paste a field report’s text</label></h2>
-        <p class="muted">From a Word file: select everything, copy, then paste here.</p>
+        <h2><label for="paste">Or paste text</label></h2>
+        <p class="muted">From Keela, copy the “Total Number of Campaigns” table, headings included. From a Word field report, select everything and copy.</p>
         <textarea id="paste" rows={8} value={pasted} onInput={(e) => setPasted(e.currentTarget.value)} />
         <div class="actions">
           <button class="primary" disabled={busy || !pasted.trim()} onClick={() => void open(() => openText(pasted))}>Read it</button>
@@ -61,6 +61,7 @@ export function Upload({ onOpen, readWord, demo }: { onOpen: (file: OpenedFile) 
             <button disabled={busy} onClick={() => void open(() => openText(DEMO_MARCH, 'Made-up March report'))}>Field report</button>
             <button disabled={busy} onClick={() => void open(() => openText(DEMO_APRIL_STATEMENT, 'Made-up April statement'))}>Bank statement</button>
             <button disabled={busy} onClick={() => void open(() => openText(DEMO_APRIL_WIRE, 'Made-up XE confirmation'))}>XE confirmation</button>
+            <button disabled={busy} onClick={() => void open(() => openText(DEMO_APRIL_GIFTS, 'Made-up April gifts'))}>Keela totals</button>
           </div>
         </section>
       )}

@@ -23,6 +23,13 @@ Check No.   Date   Amount   Check No.   Date   Amount
 101   04/12   900.00
 `;
 
+export const DEMO_APRIL_GIFTS = `Total Number of Campaigns
+
+Campaign\tTotal Amount of all Donation Transactions\tTotal Number of Donation Transactions
+Sponsorship Support Pledges\t$2500.00\t40
+New Construction\t$620.00\t2
+`;
+
 export const DEMO_APRIL_WIRE = `Xe Money Transfer   RECEIPT
 Contract Number: C1000004
 Contract Date:   23/Apr/2030
